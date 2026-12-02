@@ -1,3 +1,4 @@
+import { sleep } from 'n8n-workflow';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearIntrospectionCache } from '../nodes/Kodi/KodiService';
 import { KodiTrigger } from '../nodes/KodiTrigger/KodiTrigger.node';
@@ -86,7 +87,7 @@ describe('Kodi Trigger (issue #3: WebSocket notifications)', () => {
 		while (current !== count) {
 			if (Date.now() > end) throw new Error(`Expected ${count} WebSocket clients, have ${current}`);
 			current = await clients();
-			if (current !== count) await new Promise((resolve) => setTimeout(resolve, 20));
+			if (current !== count) await sleep(20);
 		}
 	}
 
@@ -114,7 +115,7 @@ describe('Kodi Trigger (issue #3: WebSocket notifications)', () => {
 		simulator.notify('Player.OnStop', { end: true });
 		simulator.notify('Application.OnVolumeChanged');
 		await waitFor(() => emitted.length === 1, 'one notification');
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		await sleep(100);
 		expect(emitted).toEqual([{ event: 'Player.OnStop', sender: 'xbmc', data: { end: true } }]);
 	});
 
@@ -135,7 +136,7 @@ describe('Kodi Trigger (issue #3: WebSocket notifications)', () => {
 		close = undefined;
 		await connected(0);
 		simulator.notify('Player.OnPlay');
-		await new Promise((resolve) => setTimeout(resolve, 1300));
+		await sleep(1300);
 		expect(await clients()).toBe(0);
 		expect(emitted).toEqual([]);
 	});

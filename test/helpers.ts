@@ -1,3 +1,4 @@
+import { sleep } from 'n8n-workflow';
 import type {
 	ICredentialDataDecryptedObject,
 	IDataObject,
@@ -130,6 +131,6 @@ export async function waitFor(check: () => boolean, what: string, timeoutMs = 50
 	const end = Date.now() + timeoutMs;
 	while (!check()) {
 		if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await sleep(20);
 	}
 }
