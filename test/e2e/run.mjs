@@ -83,8 +83,15 @@ async function main() {
 	await rm(userFolder, { recursive: true, force: true });
 	const nodesDir = path.join(userFolder, '.n8n', 'nodes');
 	await mkdir(nodesDir, { recursive: true });
-	await writeFile(path.join(nodesDir, 'package.json'), JSON.stringify({ name: 'installed-nodes', private: true }));
-	const { stdout: packed } = await run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', userFolder], { cwd: root });
+	await writeFile(
+		path.join(nodesDir, 'package.json'),
+		JSON.stringify({ name: 'installed-nodes', private: true }),
+	);
+	const { stdout: packed } = await run(
+		'npm',
+		['pack', '--ignore-scripts', '--json', '--pack-destination', userFolder],
+		{ cwd: root },
+	);
 	const tarball = JSON.parse(packed)[0];
 	const files = tarball.files.map((file) => file.path);
 	console.log(`${tarball.filename}: ${files.length} files`);
@@ -97,8 +104,22 @@ async function main() {
 	]) {
 		assert.ok(files.includes(needed), `${needed} is missing from the package`);
 	}
-	assert.ok(!files.some((file) => file.startsWith('test/') || file.startsWith('nodes/')), 'sources or tests are in the package');
-	await run('npm', ['install', '--legacy-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund', path.join(userFolder, tarball.filename)], { cwd: nodesDir });
+	assert.ok(
+		!files.some((file) => file.startsWith('test/') || file.startsWith('nodes/')),
+		'sources or tests are in the package',
+	);
+	await run(
+		'npm',
+		[
+			'install',
+			'--legacy-peer-deps',
+			'--ignore-scripts',
+			'--no-audit',
+			'--no-fund',
+			path.join(userFolder, tarball.filename),
+		],
+		{ cwd: nodesDir },
+	);
 
 	step('Start the Kodi simulator');
 	const kodi = await simulator.start();
@@ -107,7 +128,10 @@ async function main() {
 
 	step('Import credential and workflows');
 	const fill = async (name) =>
-		(await readFile(path.join(here, name), 'utf8')).replaceAll('__WS_PORT__', String(kodi.wsPort));
+		(await readFile(path.join(here, name), 'utf8')).replaceAll(
+			'"__WS_PORT__"',
+			String(kodi.wsPort),
+		);
 	const credentialFile = path.join(userFolder, 'credentials.json');
 	await writeFile(
 		credentialFile,
@@ -116,7 +140,15 @@ async function main() {
 				id: 'kodiE2eCredential',
 				name: 'Kodi simulator',
 				type: 'kodiApi',
-				data: { host: kodi.host, port: kodi.httpPort, ssl: false, username: USER, password: PASSWORD, enableDiscovery: true, discoveryTimeout: 5000 },
+				data: {
+					host: kodi.host,
+					port: kodi.httpPort,
+					ssl: false,
+					username: USER,
+					password: PASSWORD,
+					enableDiscovery: true,
+					discoveryTimeout: 5000,
+				},
 			},
 		]),
 	);
@@ -137,7 +169,11 @@ async function main() {
 	assert.equal(failed, undefined, `the workflow failed: ${JSON.stringify(failed)}`);
 	const output = (name) => {
 		assert.ok(runData[name], `node "${name}" did not run; ran: ${Object.keys(runData).join(', ')}`);
-		assert.equal(runData[name][0].error, undefined, `node "${name}" failed: ${JSON.stringify(runData[name][0].error)}`);
+		assert.equal(
+			runData[name][0].error,
+			undefined,
+			`node "${name}" failed: ${JSON.stringify(runData[name][0].error)}`,
+		);
 		return runData[name][0].data.main[0].map((item) => item.json);
 	};
 
@@ -161,7 +197,11 @@ async function main() {
 		calls('GUI.ShowNotification')
 			.map((call) => call.params)
 			.filter((params) => params.title === 'n8n'),
-		['Big Buck Bunny', 'Sintel', 'Tears of Steel'].map((title) => ({ title: 'n8n', message: title, displaytime: 2000 })),
+		['Big Buck Bunny', 'Sintel', 'Tears of Steel'].map((title) => ({
+			title: 'n8n',
+			message: title,
+			displaytime: 2000,
+		})),
 	);
 
 	assert.deepEqual(output('Raw batch'), [
@@ -179,7 +219,9 @@ async function main() {
 	console.log('action workflow: all node outputs as expected');
 
 	step('Activate the trigger workflow and start n8n');
-	await n8n('publish:workflow', '--id=kodiE2eTrigger').catch(async () => await n8n('update:workflow', '--id=kodiE2eTrigger', '--active=true'));
+	await n8n('publish:workflow', '--id=kodiE2eTrigger').catch(
+		async () => await n8n('update:workflow', '--id=kodiE2eTrigger', '--active=true'),
+	);
 	const log = [];
 	n8nProcess = spawn(n8nBin, ['start'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 	n8nProcess.stdout.on('data', (chunk) => log.push(chunk.toString()));
@@ -191,18 +233,30 @@ async function main() {
 	};
 	try {
 		await Promise.race([
-			waitFor(async () => (await wsClients()) === 1, 'the trigger to connect to the simulator', 180000),
+			waitFor(
+				async () => (await wsClients()) === 1,
+				'the trigger to connect to the simulator',
+				180000,
+			),
 			exited.then((code) => Promise.reject(new Error(`n8n exited with code ${code}`))),
 		]);
 		console.log('trigger connected');
 
 		const before = calls('GUI.ShowNotification').length;
 		simulator.notify('Player.OnStop', { end: true }); // not selected in the workflow: must be ignored
-		simulator.notify('Player.OnPlay', { item: { type: 'movie', id: 2 }, player: { playerid: 1, speed: 1 } });
-		await waitFor(() => calls('GUI.ShowNotification').length > before, 'the workflow to react to Player.OnPlay');
+		simulator.notify('Player.OnPlay', {
+			item: { type: 'movie', id: 2 },
+			player: { playerid: 1, speed: 1 },
+		});
+		await waitFor(
+			() => calls('GUI.ShowNotification').length > before,
+			'the workflow to react to Player.OnPlay',
+		);
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		assert.deepEqual(
-			calls('GUI.ShowNotification').slice(before).map((call) => call.params),
+			calls('GUI.ShowNotification')
+				.slice(before)
+				.map((call) => call.params),
 			[{ title: 'Player.OnPlay', message: 'movie 2 from xbmc' }],
 		);
 		console.log('trigger workflow reacted to Player.OnPlay and ignored Player.OnStop');
@@ -212,8 +266,14 @@ async function main() {
 		await waitFor(async () => (await wsClients()) === 1, 'the trigger to reconnect');
 		const afterRestart = calls('GUI.ShowNotification').length;
 		simulator.notify('Player.OnPlay', { item: { type: 'episode', id: 7 } });
-		await waitFor(() => calls('GUI.ShowNotification').length > afterRestart, 'a reaction after reconnecting');
-		assert.deepEqual(calls('GUI.ShowNotification').at(-1).params, { title: 'Player.OnPlay', message: 'episode 7 from xbmc' });
+		await waitFor(
+			() => calls('GUI.ShowNotification').length > afterRestart,
+			'a reaction after reconnecting',
+		);
+		assert.deepEqual(calls('GUI.ShowNotification').at(-1).params, {
+			title: 'Player.OnPlay',
+			message: 'episode 7 from xbmc',
+		});
 		console.log('trigger reconnected after the connection was dropped');
 	} catch (error) {
 		console.error(log.join('').split('\n').slice(-60).join('\n'));
