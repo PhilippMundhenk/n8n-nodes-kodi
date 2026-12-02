@@ -122,7 +122,8 @@ export class KodiTrigger implements INodeType {
 					this.emit([this.helpers.returnJsonArray([notification as unknown as IDataObject])]);
 				});
 				current.addEventListener('error', () => {
-					// A "close" event always follows.
+					// Usually a "close" event follows, but Node.js 22 sends none when connecting fails.
+					resolve(opened);
 				});
 				current.addEventListener('close', () => resolve(opened));
 			});
