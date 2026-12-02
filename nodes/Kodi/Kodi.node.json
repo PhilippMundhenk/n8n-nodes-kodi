@@ -1,5 +1,5 @@
 {
-	"node": "n8n-nodes-kodi.Kodi",
+	"node": "n8n-nodes-kodi.kodi",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Utility"],
@@ -15,5 +15,5 @@
 			}
 		]
 	},
-	"alias": ["Kodi"]
+	"alias": ["Kodi", "XBMC", "media center", "JSON-RPC"]
 }

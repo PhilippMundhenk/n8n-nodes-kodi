@@ -1,0 +1,324 @@
+[
+  {
+    "id": "kodiE2eActions",
+    "name": "Kodi e2e: actions",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {},
+        "id": "start",
+        "name": "Start",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "execute",
+          "methodCategory": "Application",
+          "method": "Application.SetVolume",
+          "specifyParameters": "fields",
+          "parameters": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "volume": "42"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "volume",
+                "displayName": "volume",
+                "required": true,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "id": "set-volume",
+        "name": "Set volume",
+        "type": "n8n-nodes-kodi.kodi",
+        "typeVersion": 4,
+        "position": [
+          200,
+          0
+        ],
+        "credentials": {
+          "kodiApi": {
+            "id": "kodiE2eCredential",
+            "name": "Kodi simulator"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "execute",
+          "methodCategory": "VideoLibrary",
+          "method": "VideoLibrary.GetMovies",
+          "specifyParameters": "fields",
+          "parameters": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "properties": "title, year"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "properties",
+                "displayName": "properties",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false
+              },
+              {
+                "id": "limits",
+                "displayName": "limits",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "id": "get-movies",
+        "name": "Get movies",
+        "type": "n8n-nodes-kodi.kodi",
+        "typeVersion": 4,
+        "position": [
+          400,
+          0
+        ],
+        "credentials": {
+          "kodiApi": {
+            "id": "kodiE2eCredential",
+            "name": "Kodi simulator"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "execute",
+          "methodCategory": "All",
+          "method": "GUI.ShowNotification",
+          "specifyParameters": "fields",
+          "parameters": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "title": "n8n",
+              "message": "={{ $json.title }}",
+              "displaytime": 2000
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "title",
+                "displayName": "title",
+                "required": true,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false,
+                "type": "string"
+              },
+              {
+                "id": "message",
+                "displayName": "message",
+                "required": true,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false,
+                "type": "string"
+              },
+              {
+                "id": "image",
+                "displayName": "image",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false
+              },
+              {
+                "id": "displaytime",
+                "displayName": "displaytime",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "canBeUsedToMatch": false,
+                "type": "number"
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "id": "notify",
+        "name": "Notify",
+        "type": "n8n-nodes-kodi.kodi",
+        "typeVersion": 4,
+        "position": [
+          600,
+          0
+        ],
+        "credentials": {
+          "kodiApi": {
+            "id": "kodiE2eCredential",
+            "name": "Kodi simulator"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "raw",
+          "rawPayload": "[{\"method\": \"JSONRPC.Ping\"}, {\"method\": \"Application.GetProperties\", \"params\": {\"properties\": [\"volume\"]}, \"id\": \"props\"}]",
+          "options": {}
+        },
+        "id": "raw-batch",
+        "name": "Raw batch",
+        "type": "n8n-nodes-kodi.kodi",
+        "typeVersion": 4,
+        "position": [
+          800,
+          0
+        ],
+        "credentials": {
+          "kodiApi": {
+            "id": "kodiE2eCredential",
+            "name": "Kodi simulator"
+          }
+        },
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "operation": "discover",
+          "options": {}
+        },
+        "id": "discover",
+        "name": "Discover",
+        "type": "n8n-nodes-kodi.kodi",
+        "typeVersion": 4,
+        "position": [
+          1000,
+          0
+        ],
+        "credentials": {
+          "kodiApi": {
+            "id": "kodiE2eCredential",
+            "name": "Kodi simulator"
+          }
+        },
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "operation": "execute",
+          "methodCategory": "GUI",
+          "method": "GUI.ShowNotification",
+          "specifyParameters": "json",
+          "parametersJson": "{ \"title\": \"only a title\" }",
+          "options": {}
+        },
+        "id": "wrong-parameters",
+        "name": "Wrong parameters",
+        "type": "n8n-nodes-kodi.kodi",
+        "typeVersion": 4,
+        "position": [
+          1200,
+          0
+        ],
+        "credentials": {
+          "kodiApi": {
+            "id": "kodiE2eCredential",
+            "name": "Kodi simulator"
+          }
+        },
+        "executeOnce": true,
+        "onError": "continueRegularOutput"
+      }
+    ],
+    "connections": {
+      "Start": {
+        "main": [
+          [
+            {
+              "node": "Set volume",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Set volume": {
+        "main": [
+          [
+            {
+              "node": "Get movies",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get movies": {
+        "main": [
+          [
+            {
+              "node": "Notify",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Notify": {
+        "main": [
+          [
+            {
+              "node": "Raw batch",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Raw batch": {
+        "main": [
+          [
+            {
+              "node": "Discover",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Discover": {
+        "main": [
+          [
+            {
+              "node": "Wrong parameters",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1"
+    },
+    "pinData": {}
+  }
+]

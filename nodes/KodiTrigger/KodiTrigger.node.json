@@ -1,0 +1,19 @@
+{
+	"node": "n8n-nodes-kodi.kodiTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Utility"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://github.com/PhilippMundhenk/n8n-nodes-kodi#credentials"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://github.com/PhilippMundhenk/n8n-nodes-kodi#kodi-trigger"
+			}
+		]
+	},
+	"alias": ["Kodi", "XBMC", "media center"]
+}

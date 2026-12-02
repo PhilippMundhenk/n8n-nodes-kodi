@@ -1,41 +1,82 @@
 import {
-	type IExecuteFunctions,
-	type INodeExecutionData,
-	type INodeType,
-	type IDataObject,
-	type INodeTypeDescription,
-	type INodePropertyOptions,
-	type ILoadOptionsFunctions,
-	NodeConnectionType,
+	NodeApiError,
+	NodeConnectionTypes,
 	NodeOperationError,
+	type IDataObject,
+	type IExecuteFunctions,
+	type ILoadOptionsFunctions,
+	type INodeExecutionData,
+	type INodePropertyOptions,
+	type INodeType,
+	type INodeTypeDescription,
+	type JsonObject,
+	type ResourceMapperField,
+	type ResourceMapperFields,
 } from 'n8n-workflow';
-import { KodiService } from './KodiService';
+import {
+	KodiRpcError,
+	type JsonRpcRequest,
+	type JsonRpcResponse,
+	type KodiService,
+} from './KodiService';
+import { buildParams, parseParamsJson, resultToItems, type ParamField } from './schema';
+import { createKodiService, DEFAULT_TIMEOUT_MS } from './transport';
+
+function toMapperField(field: ParamField): ResourceMapperField {
+	const mapped: ResourceMapperField = {
+		id: field.name,
+		displayName: field.name,
+		required: field.required,
+		defaultMatch: false,
+		canBeUsedToMatch: false,
+		display: true,
+	};
+	switch (field.kind) {
+		case 'string':
+		case 'number':
+		case 'boolean':
+			mapped.type = field.kind;
+			break;
+		case 'options':
+			mapped.type = 'options';
+			mapped.options = (field.enums ?? []).map((value) => ({ name: value, value }));
+			break;
+		case 'array':
+			// No type: the text is converted by the node ("a, b" or a JSON array).
+			mapped.displayName = `${field.name} (list)`;
+			break;
+		case 'object':
+			mapped.displayName = `${field.name} (JSON)`;
+			break;
+		default:
+			mapped.displayName = `${field.name} (text or JSON)`;
+	}
+	return mapped;
+}
 
 /**
- * Kodi n8n Node - Provides comprehensive control over Kodi media center
- * 
- * This node implements three main operations:
- * 1. Execute Method: Run specific Kodi JSON-RPC methods with dynamic discovery
- * 2. Raw JSON-RPC: Send custom JSON-RPC commands for advanced users
- * 3. Discover Methods: Automatically find available methods from Kodi instance
- * 
- * The node automatically discovers available methods from the connected Kodi instance
- * using JSON-RPC introspection, with fallback to predefined common methods.
+ * Kodi action node: calls methods of Kodi's JSON-RPC API.
+ *
+ * Programmatic style because the method list and the parameters of each method are read from the
+ * connected Kodi (JSONRPC.Introspect) instead of being fixed in the node.
  */
 export class Kodi implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Kodi',
 		name: 'kodi',
+		icon: { light: 'file:Kodi.svg', dark: 'file:Kodi.dark.svg' },
 		group: ['transform'],
-		version: 3,
-		subtitle: '={{$parameter["operation"]}}',
-		description: 'Control Kodi with dynamic method discovery',
-		icon: 'file:Kodi.svg',
-		inputs: [NodeConnectionType.Main],
-		outputs: [NodeConnectionType.Main],
+		version: [3, 4],
+		defaultVersion: 4,
+		subtitle:
+			'={{$parameter["operation"] === "execute" ? $parameter["method"] : $parameter["operation"] === "raw" ? "Raw JSON-RPC" : "Discover methods"}}',
+		description: 'Control Kodi and query its library through the JSON-RPC API',
 		defaults: {
 			name: 'Kodi',
 		},
+		usableAsTool: true,
+		inputs: [NodeConnectionTypes.Main],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [
 			{
 				name: 'kodiApi',
@@ -49,22 +90,22 @@ export class Kodi implements INodeType {
 				type: 'options',
 				options: [
 					{
+						name: 'Discover Methods',
+						value: 'discover',
+						description: 'List the methods and notifications the connected Kodi offers',
+						action: 'Discover available methods',
+					},
+					{
 						name: 'Execute Method',
 						value: 'execute',
-						description: 'Execute a Kodi JSON-RPC method',
+						description: 'Call a Kodi JSON-RPC method',
 						action: 'Execute a kodi method',
 					},
 					{
 						name: 'Raw JSON-RPC',
 						value: 'raw',
-						description: 'Execute raw JSON-RPC command',
-						action: 'Execute raw JSON-RPC',
-					},
-					{
-						name: 'Discover Methods',
-						value: 'discover',
-						description: 'Discover available methods from Kodi',
-						action: 'Discover available methods',
+						description: 'Send a JSON-RPC request (or a batch of requests) as written',
+						action: 'Send a raw JSON-RPC request',
 					},
 				],
 				default: 'execute',
@@ -83,7 +124,8 @@ export class Kodi implements INodeType {
 					loadOptionsMethod: 'getMethodCategories',
 				},
 				default: '',
-				description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+				description:
+					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 				noDataExpression: true,
 			},
 			{
@@ -100,27 +142,97 @@ export class Kodi implements INodeType {
 					loadOptionsDependsOn: ['methodCategory'],
 				},
 				default: '',
-				description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+				description:
+					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 				noDataExpression: true,
+			},
+			{
+				displayName: 'Specify Parameters',
+				name: 'specifyParameters',
+				type: 'options',
+				displayOptions: {
+					show: {
+						operation: ['execute'],
+					},
+				},
+				options: [
+					{
+						name: 'Using Fields Below',
+						value: 'fields',
+						description: 'One field per parameter of the selected method',
+					},
+					{
+						name: 'Using JSON',
+						value: 'json',
+						description: 'A JSON object (parameters by name) or array (by position)',
+					},
+				],
+				default: 'fields',
+				noDataExpression: true,
+			},
+			{
+				displayName: 'Parameters',
+				name: 'parameters',
+				type: 'resourceMapper',
+				noDataExpression: true,
+				default: {
+					mappingMode: 'defineBelow',
+					value: null,
+				},
+				displayOptions: {
+					show: {
+						operation: ['execute'],
+						specifyParameters: ['fields'],
+					},
+				},
+				typeOptions: {
+					loadOptionsDependsOn: ['method'],
+					resourceMapper: {
+						resourceMapperMethod: 'getMethodParameters',
+						mode: 'add',
+						fieldWords: {
+							singular: 'parameter',
+							plural: 'parameters',
+						},
+						addAllFields: false,
+						multiKeyMatch: false,
+						supportAutoMap: false,
+					},
+				},
+			},
+			{
+				displayName: 'Parameters (JSON)',
+				name: 'parametersJson',
+				type: 'json',
+				displayOptions: {
+					show: {
+						operation: ['execute'],
+						specifyParameters: ['json'],
+					},
+				},
+				default: '{}',
+				placeholder: '{ "properties": ["title", "year"], "limits": { "end": 10 } }',
+				description:
+					'Parameters of the method as a JSON object (by name) or a JSON array (by position). See the <a href="https://kodi.wiki/view/JSON-RPC_API">Kodi JSON-RPC documentation</a>.',
 			},
 			{
 				displayName: 'Raw JSON-RPC',
 				name: 'rawPayload',
-				type: 'string',
+				type: 'json',
 				displayOptions: {
 					show: {
 						operation: ['raw'],
 					},
 				},
-				default: '{ "jsonrpc": "2.0", "method": "VideoLibrary.Scan", "id": "n8n" }',
-				description: 'Raw JSON-RPC payload to send to Kodi',
-				noDataExpression: false,
+				default: '{ "jsonrpc": "2.0", "method": "JSONRPC.Ping", "id": "n8n" }',
+				description:
+					'JSON-RPC request to send to Kodi, or an array of requests (batch). "jsonrpc" and "ID" are added when missing.',
 			},
 			{
 				displayName: 'Options',
 				name: 'options',
 				type: 'collection',
-				placeholder: 'Add Option',
+				placeholder: 'Add option',
 				default: {},
 				options: [
 					{
@@ -128,227 +240,226 @@ export class Kodi implements INodeType {
 						name: 'forceDiscovery',
 						type: 'boolean',
 						default: false,
-						description: 'Whether to force rediscovery of available methods',
+						description:
+							'Whether to ask Kodi for its methods again instead of using the answer remembered for a few minutes',
 					},
 					{
 						displayName: 'Include Method Info',
 						name: 'includeMethodInfo',
 						type: 'boolean',
 						default: false,
-						description: 'Whether to include method information in the output',
+						description: 'Whether to add the description of the method to the output',
+					},
+					{
+						displayName: 'Split Lists Into Items',
+						name: 'splitItems',
+						type: 'boolean',
+						default: true,
+						description:
+							'Whether a list answered by Kodi (movies, episodes, files, add-ons, …) becomes one item per entry instead of a single item',
+					},
+					{
+						displayName: 'Timeout (Ms)',
+						name: 'timeout',
+						type: 'number',
+						typeOptions: {
+							minValue: 1,
+						},
+						default: 30000,
+						description: 'How long to wait for the answer of Kodi, in milliseconds',
 					},
 				],
 			},
 		],
 	};
 
-	/**
-	 * LoadOptions methods provide dynamic dropdown options for the UI
-	 * These methods are called by n8n to populate the method selection dropdowns
-	 */
 	methods = {
 		loadOptions: {
-			/**
-			 * Loads available method categories from Kodi
-			 * Categories are automatically discovered from the Kodi instance
-			 * @returns Array of method categories with counts
-			 */
 			async getMethodCategories(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const credentials = await this.getCredentials('kodiApi');
-				if (!credentials) {
-					return [];
-				}
-
+				const all: INodePropertyOptions = {
+					name: 'All',
+					value: 'All',
+					description: 'Show all available methods',
+				};
 				try {
-					const kodiService = new KodiService(credentials as any);
-					await kodiService.discoverMethods();
-					const categories = kodiService.getMethodsByCategory();
-					
-					// Add "All" option at the beginning for convenience
-					const options = [
-						{
-							name: 'All',
-							value: 'All',
-							description: 'Show all available methods',
-						},
-						...Object.keys(categories).map(category => ({
+					const kodi = await createKodiService(this);
+					const categories = await kodi.getMethodsByCategory();
+					return [
+						all,
+						...Object.keys(categories).map((category) => ({
 							name: category,
 							value: category,
 							description: `${categories[category].length} methods available`,
-						}))
+						})),
 					];
-					
-					return options;
-				} catch (error) {
-					// Return basic "All" option if discovery fails
-					return [
-						{
-							name: 'All',
-							value: 'All',
-							description: 'Show all available methods',
-						}
-					];
+				} catch {
+					return [all];
 				}
 			},
 
-			/**
-			 * Loads available methods based on selected category
-			 * If "All" is selected, shows methods from all categories
-			 * @returns Array of available methods with descriptions
-			 */
 			async getMethods(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const credentials = await this.getCredentials('kodiApi');
-				const methodCategory = this.getCurrentNodeParameter('methodCategory') as string;
-				
-				if (!credentials) {
-					return [];
-				}
-
-				try {
-					const kodiService = new KodiService(credentials as any);
-					await kodiService.discoverMethods();
-					const categories = kodiService.getMethodsByCategory();
-					
-					let methods: any[] = [];
-					if (methodCategory === 'All') {
-						// If "All" is selected, flatten all methods from all categories
-						methods = Object.values(categories).flat();
-					} else if (methodCategory && categories[methodCategory]) {
-						methods = categories[methodCategory];
-					}
-					
-					return methods.map(method => ({
-						name: method.name,
-						value: method.name,
-						description: method.description || '',
-					}));
-				} catch (error) {
-					return [];
-				}
+				const category = this.getCurrentNodeParameter('methodCategory') as string | undefined;
+				const kodi = await createKodiService(this);
+				const categories = await kodi.getMethodsByCategory();
+				const methods =
+					!category || category === 'All'
+						? Object.values(categories).flat()
+						: (categories[category] ?? []);
+				return methods.map((method) => ({
+					name: method.name,
+					value: method.name,
+					description: method.description ?? '',
+				}));
+			},
+		},
+		resourceMapping: {
+			async getMethodParameters(this: ILoadOptionsFunctions): Promise<ResourceMapperFields> {
+				const method = this.getCurrentNodeParameter('method') as string | undefined;
+				if (!method) return { fields: [] };
+				const kodi = await createKodiService(this);
+				const fields = await kodi.getParamFields(method);
+				return {
+					fields: fields.map(toMapperField),
+					emptyFieldsNotice:
+						fields.length === 0 ? `${method} takes no parameters (or they are unknown)` : undefined,
+				};
 			},
 		},
 	};
 
-	/**
-	 * Main execution method - called by n8n when the node runs
-	 * Handles all three operations: execute, raw, and discover
-	 * @returns Array of execution results
-	 */
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
-		const operation = this.getNodeParameter('operation', 0) as string;
+		const items = this.getInputData();
 		const returnData: INodeExecutionData[] = [];
+		const legacy = this.getNode().typeVersion < 4;
+		let kodi: KodiService | undefined;
 
-		try {
-			const credentials = await this.getCredentials('kodiApi') as any;
-			const kodiService = new KodiService(credentials);
-			const options = this.getNodeParameter('options', 0, {}) as IDataObject;
+		for (let i = 0; i < items.length; i++) {
+			try {
+				kodi ??= await createKodiService(this);
+				const operation = this.getNodeParameter('operation', i) as string;
+				const options = this.getNodeParameter('options', i, {}) as IDataObject;
+				const timeout = Number(options.timeout) || DEFAULT_TIMEOUT_MS;
+				const split = options.splitItems !== false;
+				const force = options.forceDiscovery === true && i === 0;
+				if (force) await kodi.introspect(true);
 
-			// Force discovery if requested by user
-			if (options.forceDiscovery) {
-				await kodiService.discoverMethods();
-			}
+				let outputs: IDataObject[];
 
-			let result: any;
-
-			// Handle different operations
-			if (operation === 'execute') {
-				// Execute a specific Kodi method
-				const method = this.getNodeParameter('method', 0) as string;
-				
-				result = await kodiService.executeMethod(method);
-
-				// Include method info if requested by user
-				if (options.includeMethodInfo) {
-					const methods = await kodiService.discoverMethods();
-					const methodInfo = methods.find(m => m.name === method);
-					if (methodInfo) {
-						result = {
-							method: methodInfo,
-							result: result,
-						};
+				if (operation === 'execute') {
+					const method = this.getNodeParameter('method', i) as string;
+					if (!method) {
+						throw new NodeOperationError(this.getNode(), 'No method selected', { itemIndex: i });
 					}
-				}
-			} else if (operation === 'raw') {
-				// Execute raw JSON-RPC command
-				const rawPayload = this.getNodeParameter('rawPayload', 0) as string;
-				
-				let payload: any;
-				try {
-					payload = JSON.parse(rawPayload);
-				} catch (error) {
-					throw new NodeOperationError(this.getNode(), 'Invalid JSON in raw payload');
-				}
-
-				// Validate JSON-RPC format
-				if (!payload.jsonrpc || !payload.method || !payload.id) {
-					throw new NodeOperationError(this.getNode(), 'Invalid JSON-RPC format. Must include jsonrpc, method, and id fields.');
-				}
-
-				result = await kodiService.makeRequest(payload);
-				if (result.error) {
-					throw new NodeOperationError(this.getNode(), `Kodi error: ${result.error.message} (code: ${result.error.code})`);
-				}
-				result = result.result;
-			} else if (operation === 'discover') {
-				// Discover available methods from Kodi
-				const methods = await kodiService.discoverMethods();
-				const categories = kodiService.getMethodsByCategory();
-				
-				result = {
-					totalMethods: methods.length,
-					categories: Object.keys(categories).map(category => ({
-						name: category,
-						methodCount: categories[category].length,
-						methods: categories[category],
-					})),
-					allMethods: methods,
-				};
-			}
-
-			// Process and format the results for n8n output
-			if (result && typeof result === 'object') {
-				if (Array.isArray(result)) {
-					// If result is an array, create separate items
-					for (const item of result) {
-						returnData.push({ json: item as IDataObject });
-					}
-				} else {
-					// If result is an object, check for common Kodi result structures
-					// and split them into individual items for better workflow processing
-					if (result.movies) {
-						for (const movie of result.movies) {
-							returnData.push({ json: movie as IDataObject });
-						}
-					} else if (result.tvshows) {
-						for (const show of result.tvshows) {
-							returnData.push({ json: show as IDataObject });
-						}
-					} else if (result.albums) {
-						for (const album of result.albums) {
-							returnData.push({ json: album as IDataObject });
-						}
-					} else if (result.artists) {
-						for (const artist of result.artists) {
-							returnData.push({ json: artist as IDataObject });
-						}
-					} else if (result.songs) {
-						for (const song of result.songs) {
-							returnData.push({ json: song as IDataObject });
-						}
+					const mode = this.getNodeParameter('specifyParameters', i, 'fields') as string;
+					let params: unknown;
+					if (mode === 'json') {
+						params = parseParamsJson(this.getNodeParameter('parametersJson', i, '{}'));
 					} else {
-						// Default case: return the entire result
-						returnData.push({ json: result as IDataObject });
+						const values = this.getNodeParameter('parameters.value', i, {}) as IDataObject | null;
+						if (values && Object.keys(values).length > 0) {
+							params = buildParams(values, await kodi.getParamFields(method));
+						}
 					}
+					const result = await kodi.executeMethod(method, params, timeout);
+					if (options.includeMethodInfo) {
+						const info = await kodi.getMethodInfo(method);
+						outputs = [{ method: { name: method, ...info }, result } as IDataObject];
+					} else {
+						outputs = resultToItems(result, { split, legacy }) as IDataObject[];
+					}
+				} else if (operation === 'raw') {
+					outputs = await executeRaw.call(this, kodi, i, timeout, { split, legacy });
+				} else if (operation === 'discover') {
+					const methods = await kodi.discoverMethods();
+					const categories = await kodi.getMethodsByCategory();
+					outputs = [
+						{
+							totalMethods: methods.length,
+							discovered: !kodi.usedFallback,
+							categories: Object.keys(categories).map((category) => ({
+								name: category,
+								methodCount: categories[category].length,
+								methods: categories[category],
+							})),
+							allMethods: methods,
+							notifications: await kodi.getNotifications(),
+						} as unknown as IDataObject,
+					];
+				} else {
+					throw new NodeOperationError(this.getNode(), `Unknown operation "${operation}"`, {
+						itemIndex: i,
+					});
 				}
-			} else {
-				// Handle primitive results (strings, numbers, booleans)
-				returnData.push({ json: { result } as IDataObject });
-			}
 
-			return [returnData];
-		} catch (error) {
-			// Convert any errors to n8n NodeOperationError for proper error handling
-			throw new NodeOperationError(this.getNode(), (error as Error).message);
+				for (const json of outputs) {
+					returnData.push({ json, pairedItem: { item: i } });
+				}
+			} catch (error) {
+				if (this.continueOnFail()) {
+					returnData.push({ json: { error: (error as Error).message }, pairedItem: { item: i } });
+					continue;
+				}
+				if (error instanceof KodiRpcError) {
+					throw new NodeApiError(
+						this.getNode(),
+						{ code: error.code, message: error.message, data: error.data } as JsonObject,
+						{
+							message: error.message,
+							description: error.data ? JSON.stringify(error.data) : undefined,
+							itemIndex: i,
+						},
+					);
+				}
+				if (
+					error instanceof NodeApiError ||
+					(error as { httpCode?: unknown }).httpCode !== undefined
+				) {
+					throw new NodeApiError(this.getNode(), error as JsonObject, { itemIndex: i });
+				}
+				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex: i });
+			}
+		}
+
+		return [returnData];
+	}
+}
+
+async function executeRaw(
+	this: IExecuteFunctions,
+	kodi: KodiService,
+	itemIndex: number,
+	timeout: number,
+	split: { split: boolean; legacy: boolean },
+): Promise<IDataObject[]> {
+	let payload = this.getNodeParameter('rawPayload', itemIndex) as unknown;
+	if (typeof payload === 'string') {
+		try {
+			payload = JSON.parse(payload);
+		} catch {
+			throw new NodeOperationError(this.getNode(), 'Invalid JSON in raw payload', { itemIndex });
 		}
 	}
+	const complete = (entry: unknown, index: number): JsonRpcRequest => {
+		const request = entry as Partial<JsonRpcRequest> | null;
+		if (!request || typeof request !== 'object' || typeof request.method !== 'string') {
+			throw new NodeOperationError(
+				this.getNode(),
+				'Invalid JSON-RPC request: an object with a "method" is required',
+				{ itemIndex },
+			);
+		}
+		return { ...request, jsonrpc: '2.0', method: request.method, id: request.id ?? `n8n-${index}` };
+	};
+
+	if (Array.isArray(payload)) {
+		if (payload.length === 0) {
+			throw new NodeOperationError(this.getNode(), 'The JSON-RPC batch is empty', { itemIndex });
+		}
+		// A batch answers one response per request; errors stay in the output instead of failing.
+		const responses = await kodi.makeRequest<JsonRpcResponse[]>(payload.map(complete), timeout);
+		return (Array.isArray(responses) ? responses : [responses]) as unknown as IDataObject[];
+	}
+
+	const result = await kodi.executeRequest(complete(payload, 0), timeout);
+	return resultToItems(result, split) as IDataObject[];
 }
