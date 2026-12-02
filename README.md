@@ -44,8 +44,8 @@ In Kodi under **Settings → Services → Control**:
 ### Execute Method
 
 1. Choose a **Method Category** (`Player`, `VideoLibrary`, …, or *All*) and a **Method**.
-2. Fill in the **Parameters**. Required parameters are shown at once, optional ones are added with
-   *Add parameter*.
+2. Fill in the parameters under **Values to Send**: one field per parameter of the method. Leave optional
+   ones empty (or remove them) to use Kodi's defaults.
 
 | Kind of parameter | What to enter | Example |
 |---|---|---|

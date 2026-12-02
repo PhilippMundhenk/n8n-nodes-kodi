@@ -27,7 +27,7 @@
 						"schema": [
 							{
 								"id": "volume",
-								"displayName": "volume",
+								"displayName": "volume (text or JSON)",
 								"required": true,
 								"defaultMatch": false,
 								"display": true,
@@ -66,7 +66,7 @@
 						"schema": [
 							{
 								"id": "properties",
-								"displayName": "properties",
+								"displayName": "properties (list)",
 								"required": false,
 								"defaultMatch": false,
 								"display": true,
@@ -74,7 +74,7 @@
 							},
 							{
 								"id": "limits",
-								"displayName": "limits",
+								"displayName": "limits (JSON)",
 								"required": false,
 								"defaultMatch": false,
 								"display": true,
@@ -133,7 +133,7 @@
 							},
 							{
 								"id": "image",
-								"displayName": "image",
+								"displayName": "image (text or JSON)",
 								"required": false,
 								"defaultMatch": false,
 								"display": true,
