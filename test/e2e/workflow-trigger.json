@@ -1,0 +1,64 @@
+[
+	{
+		"id": "kodiE2eTrigger",
+		"name": "Kodi e2e: trigger",
+		"active": false,
+		"nodes": [
+			{
+				"parameters": {
+					"events": ["Player.OnPlay"],
+					"port": "__WS_PORT__"
+				},
+				"id": "trigger",
+				"name": "Kodi Trigger",
+				"type": "n8n-nodes-kodi.kodiTrigger",
+				"typeVersion": 1,
+				"position": [0, 0],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				}
+			},
+			{
+				"parameters": {
+					"operation": "execute",
+					"methodCategory": "GUI",
+					"method": "GUI.ShowNotification",
+					"specifyParameters": "json",
+					"parametersJson": "={{ { \"title\": $json.event, \"message\": $json.data.item.type + \" \" + $json.data.item.id + \" from \" + $json.sender } }}",
+					"options": {}
+				},
+				"id": "answer",
+				"name": "Answer",
+				"type": "n8n-nodes-kodi.kodi",
+				"typeVersion": 4,
+				"position": [200, 0],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				}
+			}
+		],
+		"connections": {
+			"Kodi Trigger": {
+				"main": [
+					[
+						{
+							"node": "Answer",
+							"type": "main",
+							"index": 0
+						}
+					]
+				]
+			}
+		},
+		"settings": {
+			"executionOrder": "v1"
+		},
+		"pinData": {}
+	}
+]

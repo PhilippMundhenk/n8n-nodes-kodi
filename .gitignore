@@ -1,8 +1,10 @@
 node_modules
+dist
 .DS_Store
 .tmp
 tmp
-dist
 npm-debug.log*
 yarn.lock
+*.tsbuildinfo
 .vscode/launch.json
+.n8n-e2e

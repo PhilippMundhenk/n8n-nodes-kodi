@@ -1,59 +1,69 @@
 {
-  "name": "n8n-nodes-kodi",
-  "version": "0.3.0",
-  "description": "A powerful n8n community node for controlling Kodi media center through JSON-RPC API with intelligent method discovery and comprehensive media management capabilities",
-  "keywords": [
-    "n8n-community-node-package",
-    "kodi",
-    "media-center",
-    "json-rpc",
-    "home-automation",
-    "media-management"
-  ],
-  "license": "MIT",
-  "homepage": "https://github.com/PhilippMundhenk/n8n-nodes-kodi",
-  "author": {
-    "name": "Philipp Mundhenk",
-    "email": "contact@mundhenk.org"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/PhilippMundhenk/n8n-nodes-kodi.git"
-  },
-  "engines": {
-    "node": ">=20.15"
-  },
-  "main": "index.js",
-  "scripts": {
-    "build": "npx rimraf dist && tsc && gulp build:icons",
-    "dev": "tsc --watch",
-    "format": "prettier nodes credentials --write",
-    "lint": "eslint nodes credentials package.json",
-    "lintfix": "eslint nodes credentials package.json --fix",
-    "prepublishOnly": "npm run build && npm run lint -c .eslintrc.prepublish.js nodes credentials package.json"
-  },
-  "files": [
-    "dist"
-  ],
-  "n8n": {
-    "n8nNodesApiVersion": 1,
-    "credentials": [
-      "dist/credentials/KodiApi.credentials.js"
-    ],
-    "nodes": [
-      "dist/nodes/Kodi/Kodi.node.js"
-    ]
-  },
-  "devDependencies": {
-    "@typescript-eslint/parser": "~8.32.0",
-    "eslint": "^8.57.0",
-    "eslint-plugin-n8n-nodes-base": "^1.16.3",
-    "gulp": "^5.0.0",
-    "prettier": "^3.5.3",
-    "typescript": "^5.8.2"
-  },
-  "peerDependencies": {
-    "n8n-workflow": "^1.82.0",
-    "node-fetch": "*"
-  }
+	"name": "n8n-nodes-kodi",
+	"version": "0.4.0",
+	"description": "n8n community nodes for Kodi: call any JSON-RPC method with discovered parameters and react to Kodi notifications",
+	"keywords": [
+		"n8n-community-node-package",
+		"kodi",
+		"media-center",
+		"json-rpc",
+		"home-automation",
+		"media-management"
+	],
+	"license": "MIT",
+	"homepage": "https://github.com/PhilippMundhenk/n8n-nodes-kodi",
+	"author": {
+		"name": "Philipp Mundhenk",
+		"email": "contact@mundhenk.org"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/PhilippMundhenk/n8n-nodes-kodi.git"
+	},
+	"bugs": {
+		"url": "https://github.com/PhilippMundhenk/n8n-nodes-kodi/issues"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"build:watch": "tsc --watch",
+		"dev": "n8n-node dev",
+		"format": "prettier nodes credentials test --write",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"typecheck": "tsc --noEmit -p tsconfig.test.json",
+		"test": "vitest run",
+		"test:e2e": "node test/e2e/run.mjs",
+		"sim": "node test/simulator/cli.mjs",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease"
+	},
+	"files": [
+		"dist"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/KodiApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/Kodi/Kodi.node.js",
+			"dist/nodes/KodiTrigger/KodiTrigger.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "^1.4.1",
+		"@types/node": "^22.0.0",
+		"@types/ws": "^8.18.2",
+		"@vitest/coverage-v8": "^5.1.2",
+		"eslint": "9.39.4",
+		"prettier": "3.8.3",
+		"release-it": "20.2.0",
+		"typescript": "5.9.3",
+		"vitest": "^5.1.2",
+		"ws": "^8.23.1"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
 }

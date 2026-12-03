@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, build, unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run typecheck
+      - name: Unit tests with coverage
+        run: npx vitest run --coverage
+
+  e2e:
+    name: End to end in n8n (Kodi simulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install n8n
+        run: |
+          mkdir -p "$RUNNER_TEMP/n8n"
+          cd "$RUNNER_TEMP/n8n"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund n8n@latest
+          ./node_modules/.bin/n8n --version
+      - name: Run the workflows in n8n
+        run: N8N_BIN="$RUNNER_TEMP/n8n/node_modules/.bin/n8n" npm run test:e2e
