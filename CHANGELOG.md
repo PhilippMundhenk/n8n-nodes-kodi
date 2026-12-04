@@ -15,6 +15,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   picked from a searchable list or by ID; genres, fields, screens and actions come from your Kodi.
   *Player → Get Status* answers with one flat item, and a missing player gives a plain message.
 - Resource **Advanced** keeps *Execute Method*, *Raw JSON-RPC* and *Discover Methods* of version 4.
+- **Operations discovered from the connected Kodi** (#15). The Operation list of each resource is
+  loaded from Kodi: built-in operations whose methods this Kodi lacks are hidden, and all other Kodi
+  methods of the area are offered as well ("… (Kodi Method)"), with parameter fields read from Kodi.
+  At run time, optional parameters a Kodi does not know are left out, and a missing method is reported
+  plainly. *Discover Methods* reports which operations are available and why not.
+- The built-in set of methods used when Kodi cannot be asked covers every built-in operation; all of
+  them exist in Kodi 18 to 21.
 - **Parameters for methods** (#2). *Execute Method* shows one field per parameter of the selected method,
   read from Kodi (name, required or not, type, allowed values). Alternatively the parameters can be given
   as JSON, by name or by position. Text is converted to what Kodi expects (`title, year` becomes a list,

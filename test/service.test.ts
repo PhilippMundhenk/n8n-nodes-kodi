@@ -245,6 +245,18 @@ describe('KodiService discovery', () => {
 		expect(second.sent).toHaveLength(1);
 	});
 
+	it('asks again when the answer is older than the caller accepts', async () => {
+		let now = 1_000_000;
+		const { sent, transport } = scripted([{ result: introspection }, { result: introspection }]);
+		await new KodiService(credentials, transport, () => now).introspect(false, 30_000);
+		now += 20_000;
+		await new KodiService(credentials, transport, () => now).introspect(false, 30_000);
+		expect(sent).toHaveLength(1);
+		now += 20_000;
+		await new KodiService(credentials, transport, () => now).introspect(false, 30_000);
+		expect(sent).toHaveLength(2);
+	});
+
 	it('asks again when forced', async () => {
 		const { sent, transport } = scripted([{ result: introspection }, { result: introspection }]);
 		const kodi = new KodiService(credentials, transport);

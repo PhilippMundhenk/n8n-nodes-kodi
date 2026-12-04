@@ -1,5 +1,5 @@
 import { NodeOperationError, type IDataObject, type INode } from 'n8n-workflow';
-import type { KodiService } from '../KodiService';
+import { KodiRpcError, type KodiService } from '../KodiService';
 import { resultToItems } from '../schema';
 import { DEFAULT_FIELDS } from './descriptions';
 
@@ -16,8 +16,47 @@ export interface OperationContext {
 
 type Handler = (ctx: OperationContext) => Promise<IDataObject[]>;
 
-const call = async (ctx: OperationContext, method: string, params?: IDataObject) =>
-	await ctx.kodi.executeMethod(method, params, ctx.timeout);
+/**
+ * Calls a Kodi method, adapting to the connected Kodi: an optional parameter this Kodi does not know
+ * is left out (and the call repeated), and a method it does not offer gives a clear message.
+ */
+async function call(ctx: OperationContext, method: string, params?: IDataObject): Promise<unknown> {
+	return await ctx.kodi
+		.executeMethod(method, params, ctx.timeout)
+		.catch(async (error: unknown) => await adapt(ctx, method, params, error));
+}
+
+async function adapt(
+	ctx: OperationContext,
+	method: string,
+	params: IDataObject | undefined,
+	error: unknown,
+): Promise<unknown> {
+	if (error instanceof KodiRpcError && error.code === -32601) {
+		const version = await ctx.kodi.executeMethod('JSONRPC.Version').catch(() => undefined);
+		const v = (version as { version?: IDataObject } | undefined)?.version;
+		fail(
+			ctx,
+			`Your Kodi does not offer ${method}, which this operation needs`,
+			`${v ? `Kodi's JSON-RPC API is version ${v.major}.${v.minor}. ` : ''}See "Advanced → Discover Methods" for what it offers.`,
+		);
+	}
+	if (error instanceof KodiRpcError && error.code === -32602 && params) {
+		const known = await ctx.kodi.getMethodInfo(method).catch(() => undefined);
+		if (known?.params && !ctx.kodi.usedFallback) {
+			const declared = new Set(known.params.map((param) => param.name));
+			const required = known.params.filter((param) => param.required).map((param) => param.name);
+			const unknown = Object.keys(params).filter((name) => !declared.has(name));
+			if (unknown.length > 0 && unknown.every((name) => !required.includes(name))) {
+				const adapted = Object.fromEntries(
+					Object.entries(params).filter(([name]) => declared.has(name)),
+				) as IDataObject;
+				return await ctx.kodi.executeMethod(method, adapted, ctx.timeout);
+			}
+		}
+	}
+	return await Promise.reject(error);
+}
 
 function fail(ctx: OperationContext, message: string, description?: string): never {
 	throw new NodeOperationError(ctx.node, message, { itemIndex: ctx.itemIndex, description });
@@ -522,10 +561,17 @@ async function volumeState(ctx: OperationContext): Promise<IDataObject[]> {
 
 const clampVolume = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 
+function numberParam(ctx: OperationContext, name: string, fallback: number, label: string): number {
+	const value = Number(ctx.param(name, fallback));
+	if (!Number.isFinite(value)) fail(ctx, `${label} must be a number from 0 to 100`);
+	return value;
+}
+
 async function changeVolume(ctx: OperationContext, sign: 1 | -1): Promise<IDataObject[]> {
+	const by = numberParam(ctx, 'by', 5, 'The change');
 	const [state] = await volumeState(ctx);
 	await call(ctx, 'Application.SetVolume', {
-		volume: clampVolume(Number(state.volume) + sign * Number(ctx.param('by', 5))),
+		volume: clampVolume(Number(state.volume) + sign * by),
 	});
 	return await volumeState(ctx);
 }
@@ -541,7 +587,7 @@ const otherHandlers: Record<string, Handler> = {
 	'volume.get': volumeState,
 	'volume.set': async (ctx) => {
 		await call(ctx, 'Application.SetVolume', {
-			volume: clampVolume(Number(ctx.param('volume', 50))),
+			volume: clampVolume(numberParam(ctx, 'volume', 50, 'The volume')),
 		});
 		return await volumeState(ctx);
 	},

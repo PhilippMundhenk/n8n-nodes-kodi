@@ -68,6 +68,23 @@ A second workflow: **Kodi Trigger** with the event `VideoLibrary.OnScanFinished`
 
 Choose a **Resource** (what you want to work with) and an **Operation** (what to do with it).
 
+**The operations come from your Kodi.** Once the credential is set, the Operation list shows what the
+connected Kodi offers:
+
+- **Built-in operations** (the table below) use only methods that exist unchanged in Kodi 18 to 21. If
+  your Kodi lacks one of their methods, the operation is not offered.
+- **Discovered operations**, marked *(Kodi Method)*, are all other methods your Kodi has in that area,
+  for example *Movie → Refresh Movie* or *Player → Set Speed*. Their parameters are read from Kodi too,
+  so a new Kodi version brings its new methods without an update of this node. Methods that fit no
+  resource (PVR, settings, profiles, …) are under **Advanced**.
+- If Kodi can't be reached while you edit, all built-in operations are shown. To discover again after
+  a Kodi update, reopen the node or use *Refresh List* in the Operation menu.
+
+At run time the node adapts as well: an optional parameter your Kodi does not know is left out, and a
+missing method gives a clear message (*Your Kodi does not offer …*).
+*Advanced → Discover Methods* lists which built-in operations work with your Kodi, why others don't,
+and the discovered ones.
+
 | Resource | Operations |
 |---|---|
 | **Player** | Get Status · Play · Pause · Resume · Toggle Pause · Stop · Next · Previous · Seek · Set Repeat · Set Shuffle · Set Subtitles |
@@ -251,6 +268,8 @@ npm test                 # unit tests against the built-in Kodi simulator
 npm run sim              # the simulator alone: JSON-RPC on :8080, notifications on :9090
 N8N_BIN=/path/to/n8n npm run test:e2e   # runs workflows in a real n8n against the simulator
 ```
+
+Design decisions and the assumptions behind them are in [docs/DESIGN.md](docs/DESIGN.md).
 
 `npm run dev` starts n8n with the nodes loaded and rebuilds on change. The simulator
 (`test/simulator`) is written from the public API documentation; its library is made up.

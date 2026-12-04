@@ -531,6 +531,19 @@ export const METHODS = {
 	'XBMC.GetInfoLabels': method('Retrieve info labels about Kodi and the system', [
 		param('labels', 'array', true),
 	]),
+	'VideoLibrary.RefreshMovie': method(
+		'Refresh the given movie in the library',
+		[ref('movieid', 'Library.Id', true), param('ignorenfo', 'boolean', false, { default: false })],
+		'string',
+	),
+	'Player.SetSpeed': method('Set the speed of the current playback', [
+		PLAYER,
+		param(
+			'speed',
+			[{ type: 'integer' }, { type: 'string', enums: ['increment', 'decrement'] }],
+			true,
+		),
+	]),
 };
 
 const NOTIFICATIONS = {
@@ -1005,7 +1018,9 @@ function recent(source, key, named, idKey) {
 }
 
 /**
- * @param {{ username?: string, password?: string, staleKeepAlive?: boolean, noIntrospect?: boolean }} [options]
+ * @param {{ username?: string, password?: string, staleKeepAlive?: boolean, noIntrospect?: boolean, without?: string[], withoutParams?: Record<string, string[]> }} [options]
+ *   without: methods this Kodi does not have, to play an older or newer Kodi version.
+ *   withoutParams: per method, parameters this Kodi does not know.
  *   staleKeepAlive: answer with keep-alive but drop the connection right after each answer, the way
  *   Kodi's web server does with idle connections. A client that reuses the connection fails.
  */
@@ -1142,8 +1157,17 @@ export function createKodiSimulator(options = {}) {
 		return undefined;
 	}
 
+	const methods = Object.fromEntries(
+		Object.entries(METHODS)
+			.filter(([name]) => !(options.without ?? []).includes(name))
+			.map(([name, info]) => {
+				const dropped = options.withoutParams?.[name] ?? [];
+				return [name, { ...info, params: info.params.filter((p) => !dropped.includes(p.name)) }];
+			}),
+	);
+
 	function call(method, params) {
-		const info = METHODS[method];
+		const info = methods[method];
 		if (!info || (method === 'JSONRPC.Introspect' && options.noIntrospect)) {
 			return { error: rpcError(-32601, 'Method not found.') };
 		}
@@ -1196,7 +1220,7 @@ export function createKodiSimulator(options = {}) {
 						description: 'JSON-RPC API of Kodi (simulator)',
 						id: 'http://xbmc.org/jsonrpc/ServiceDescription.json',
 						version: '13.5.0',
-						methods: METHODS,
+						methods,
 						notifications: NOTIFICATIONS,
 						types: TYPES,
 					},
@@ -1486,6 +1510,15 @@ export function createKodiSimulator(options = {}) {
 				return details(SONGS, 'songid', 'songdetails', named);
 			case 'AudioLibrary.GetRecentlyAddedSongs':
 				return { result: recent(SONGS, 'songs', named, 'songid') };
+			case 'VideoLibrary.RefreshMovie':
+				state.actions.push(`VideoLibrary.RefreshMovie:${named.movieid}`);
+				return { result: 'OK' };
+			case 'Player.SetSpeed': {
+				const failed = needsPlayer(named);
+				if (failed) return failed;
+				if (typeof named.speed === 'number') state.speed = named.speed;
+				return { result: { speed: state.speed } };
+			}
 			case 'VideoLibrary.Scan':
 				notify('VideoLibrary.OnScanStarted');
 				setTimeout(() => notify('VideoLibrary.OnScanFinished'), 50);

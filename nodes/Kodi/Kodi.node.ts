@@ -16,6 +16,7 @@ import {
 	type ResourceMapperFields,
 } from 'n8n-workflow';
 import {
+	EDITOR_DISCOVERY_MAX_AGE_MS,
 	KodiRpcError,
 	type JsonRpcRequest,
 	type JsonRpcResponse,
@@ -23,7 +24,8 @@ import {
 } from './KodiService';
 import { buildParams, parseParamsJson, resultToItems, type ParamField } from './schema';
 import { createKodiService, DEFAULT_TIMEOUT_MS } from './transport';
-import { v5Properties } from './actions/descriptions';
+import { BUILT_IN_OPERATIONS, v5Properties } from './actions/descriptions';
+import { availabilityReport, METHOD_PREFIX, operationOptions } from './actions/discovery';
 import {
 	actionOptions,
 	fieldOptions,
@@ -127,7 +129,7 @@ export class Kodi implements INodeType {
 		version: [3, 4, 5],
 		defaultVersion: 5,
 		subtitle:
-			'={{$parameter["resource"] && $parameter["resource"] !== "advanced" ? $parameter["operation"] + ": " + $parameter["resource"] : $parameter["operation"] === "execute" ? $parameter["method"] : $parameter["operation"] === "raw" ? "Raw JSON-RPC" : "Discover methods"}}',
+			'={{$parameter["resource"] && $parameter["resource"] !== "advanced" ? (String($parameter["operation"]).startsWith("method:") ? String($parameter["operation"]).slice(7) : $parameter["operation"] + ": " + $parameter["resource"]) : $parameter["operation"] === "execute" ? $parameter["method"] : $parameter["operation"] === "raw" ? "Raw JSON-RPC" : "Discover methods"}}',
 		description:
 			'Control Kodi: what is playing, play and pause, volume, notifications, your library, and any JSON-RPC method',
 		defaults: {
@@ -355,6 +357,17 @@ export class Kodi implements INodeType {
 			},
 		},
 		loadOptions: {
+			async getOperations(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const resource = this.getCurrentNodeParameter('resource') as string;
+				const builtIn = BUILT_IN_OPERATIONS[resource] ?? [];
+				try {
+					const kodi = await createKodiService(this);
+					const introspection = await kodi.introspect(false, EDITOR_DISCOVERY_MAX_AGE_MS);
+					return operationOptions(resource, builtIn, introspection, !kodi.usedFallback);
+				} catch {
+					return builtIn;
+				}
+			},
 			async getFields(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const resource = this.getCurrentNodeParameter('resource') as string;
 				return await fieldOptions(await createKodiService(this), resource);
@@ -417,7 +430,10 @@ export class Kodi implements INodeType {
 		},
 		resourceMapping: {
 			async getMethodParameters(this: ILoadOptionsFunctions): Promise<ResourceMapperFields> {
-				const method = this.getCurrentNodeParameter('method') as string | undefined;
+				const operation = this.getCurrentNodeParameter('operation') as string | undefined;
+				const method = operation?.startsWith(METHOD_PREFIX)
+					? operation.slice(METHOD_PREFIX.length)
+					: (this.getCurrentNodeParameter('method') as string | undefined);
 				if (!method) return { fields: [] };
 				const kodi = await createKodiService(this);
 				const fields = await kodi.getParamFields(method);
@@ -445,6 +461,25 @@ export class Kodi implements INodeType {
 				const operation = this.getNodeParameter('operation', i) as string;
 				const options = this.getNodeParameter('options', i, {}) as IDataObject;
 				const timeout = Number(options.timeout) || DEFAULT_TIMEOUT_MS;
+
+				if (resource !== 'advanced' && operation.startsWith(METHOD_PREFIX)) {
+					// a method discovered in the connected Kodi, with fields read from Kodi
+					const method = operation.slice(METHOD_PREFIX.length);
+					const values = this.getNodeParameter(
+						'methodParameters.value',
+						i,
+						{},
+					) as IDataObject | null;
+					const params =
+						values && Object.keys(values).length > 0
+							? buildParams(values, await kodi.getParamFields(method))
+							: undefined;
+					const result = await kodi.executeMethod(method, params, timeout);
+					for (const json of resultToItems(result, { split: options.splitItems !== false })) {
+						returnData.push({ json: json as IDataObject, pairedItem: { item: i } });
+					}
+					continue;
+				}
 
 				if (resource !== 'advanced') {
 					const context: OperationContext = {
@@ -505,6 +540,9 @@ export class Kodi implements INodeType {
 							})),
 							allMethods: methods,
 							notifications: await kodi.getNotifications(),
+							...(version >= 5
+								? availabilityReport(BUILT_IN_OPERATIONS, await kodi.introspect())
+								: {}),
 						} as unknown as IDataObject,
 					];
 				} else {

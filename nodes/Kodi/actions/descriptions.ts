@@ -7,6 +7,9 @@ import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 
 const V5 = [5];
 
+/** The built-in operations of each resource, before discovery filters them. */
+export const BUILT_IN_OPERATIONS: Record<string, INodePropertyOptions[]> = {};
+
 interface Op {
 	name: string;
 	value: string;
@@ -24,29 +27,38 @@ const op = (name: string, value: string, description: string, action = descripti
 const byName = <T extends { name: string }>(list: T[]): T[] =>
 	[...list].sort((a, b) => a.name.localeCompare(b.name));
 
+/**
+ * The operations of a resource. The static list feeds n8n's node picker and AI agents; in the editor
+ * the dropdown is loaded from the connected Kodi (getOperations), which filters it and adds the
+ * methods Kodi offers beyond it.
+ */
 function operations(resource: string, list: Op[], defaultValue: string): INodeProperties {
+	const options = byName(list) as INodePropertyOptions[];
+	BUILT_IN_OPERATIONS[resource] = options;
 	return {
-		displayName: 'Operation',
+		displayName: 'Operation Name or ID',
 		name: 'operation',
 		type: 'options',
 		noDataExpression: true,
+		description:
+			'What to do. The list shows what your Kodi offers. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 		displayOptions: { show: { '@version': V5, resource: [resource] } },
-		options: byName(list) as INodePropertyOptions[],
+		typeOptions: { loadOptionsMethod: 'getOperations', loadOptionsDependsOn: ['resource'] },
+		options,
 		default: defaultValue,
 	};
 }
 
-/** Shows a property only for the given resource and operations. */
+/**
+ * Shows a property only for the given resource and operations. No operations means all built-in
+ * operations of the resource (not the discovered methods, which bring their own fields).
+ */
 function on(resource: string, ops: string[], property: INodeProperties): INodeProperties {
+	const shown =
+		ops.length > 0 ? ops : (BUILT_IN_OPERATIONS[resource] ?? []).map((o) => String(o.value));
 	return {
 		...property,
-		displayOptions: {
-			show: {
-				'@version': V5,
-				resource: [resource],
-				...(ops.length > 0 ? { operation: ops } : {}),
-			},
-		},
+		displayOptions: { show: { '@version': V5, resource: [resource], operation: shown } },
 	};
 }
 
@@ -590,11 +602,12 @@ function libraryResource(config: {
 	extraGetMany?: INodeProperties[];
 }): INodeProperties[] {
 	const { resource, singular, plural } = config;
+	const a = /^[aeiou]/i.test(singular) ? 'an' : 'a';
 	const ops: Op[] = [
 		op('Get Many', 'getAll', `Get many ${plural}, with filters`, `Get many ${plural}`),
 	];
 	if (config.get !== false) {
-		ops.push(op('Get', 'get', `Get one ${singular} with its details`, `Get a ${singular}`));
+		ops.push(op('Get', 'get', `Get one ${singular} with its details`, `Get ${a} ${singular}`));
 	}
 	if (config.recent) {
 		ops.push(
@@ -611,16 +624,16 @@ function libraryResource(config: {
 			op(
 				'Mark as Watched',
 				'markWatched',
-				`Mark a ${singular} as watched`,
-				`Mark a ${singular} as watched`,
+				`Mark ${a} ${singular} as watched`,
+				`Mark ${a} ${singular} as watched`,
 			),
 		);
 		ops.push(
 			op(
 				'Mark as Unwatched',
 				'markUnwatched',
-				`Mark a ${singular} as not watched`,
-				`Mark a ${singular} as unwatched`,
+				`Mark ${a} ${singular} as not watched`,
+				`Mark ${a} ${singular} as unwatched`,
 			),
 		);
 	}
@@ -1164,6 +1177,62 @@ const advanced: INodeProperties[] = [
 	},
 ];
 
+/** Fields of a method that was discovered in the connected Kodi ("… (Kodi Method)" operations). */
+const discoveredMethod: INodeProperties[] = [
+	{
+		displayName:
+			'This operation was discovered in your Kodi. Its parameters below are read from Kodi as well.',
+		name: 'discoveredNotice',
+		type: 'notice',
+		default: '',
+		displayOptions: {
+			show: { '@version': V5, operation: [{ _cnd: { startsWith: 'method:' } }] },
+		},
+	},
+	{
+		displayName: 'Parameters',
+		name: 'methodParameters',
+		type: 'resourceMapper',
+		noDataExpression: true,
+		default: { mappingMode: 'defineBelow', value: null },
+		displayOptions: {
+			show: { '@version': V5, operation: [{ _cnd: { startsWith: 'method:' } }] },
+		},
+		typeOptions: {
+			loadOptionsDependsOn: ['operation'],
+			resourceMapper: {
+				resourceMapperMethod: 'getMethodParameters',
+				mode: 'add',
+				fieldWords: { singular: 'parameter', plural: 'parameters' },
+				addAllFields: false,
+				multiKeyMatch: false,
+				supportAutoMap: false,
+			},
+		},
+	},
+	{
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add option',
+		default: {},
+		displayOptions: {
+			show: { '@version': V5, operation: [{ _cnd: { startsWith: 'method:' } }] },
+		},
+		options: [
+			{
+				displayName: 'Split Lists Into Items',
+				name: 'splitItems',
+				type: 'boolean',
+				default: true,
+				description:
+					'Whether a list answered by Kodi becomes one item per entry instead of a single item',
+			},
+			timeoutOption,
+		],
+	},
+];
+
 export const v5Properties: INodeProperties[] = [
 	resourceProperty,
 	...addon,
@@ -1182,6 +1251,7 @@ export const v5Properties: INodeProperties[] = [
 	...system,
 	...tvShow,
 	...volume,
+	...discoveredMethod,
 ];
 
 /** Fields returned when the user picks none (checked against Kodi 21, JSON-RPC API 13.5). */
