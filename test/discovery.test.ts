@@ -136,6 +136,44 @@ describe('Operation dropdown', () => {
 	});
 });
 
+describe('discovered names', () => {
+	it('tell methods of the same name apart by their area, and sort by name', () => {
+		const introspection = {
+			methods: {
+				'VideoLibrary.Export': {},
+				'AudioLibrary.Export': {},
+				'VideoLibrary.GetGenres': {},
+				'AudioLibrary.GetGenres': {},
+				'VideoLibrary.GetTags': {},
+				'VideoLibrary.Scan': {},
+			},
+		};
+		expect(
+			operationOptions('library', [], introspection, true).map((option) => option.name),
+		).toEqual([
+			'Export (Music Library) (Kodi Method)',
+			'Export (Video Library) (Kodi Method)',
+			'Get Genres (Music Library) (Kodi Method)',
+			'Get Genres (Video Library) (Kodi Method)',
+			'Get Tags (Kodi Method)',
+		]);
+	});
+
+	it('the remote buttons of Press Button are not offered again', () => {
+		const introspection = {
+			methods: {
+				'Input.Back': {},
+				'Input.Home': {},
+				'Input.ShowCodec': {},
+				'GUI.ActivateScreenSaver': {},
+			},
+		};
+		expect(
+			operationOptions('remote', [], introspection, true).map((option) => option.value),
+		).toEqual(['method:GUI.ActivateScreenSaver', 'method:Input.ShowCodec']);
+	});
+});
+
 describe('humanise', () => {
 	it.each([
 		['VideoLibrary.RefreshMovie', 'Refresh Movie'],

@@ -81,6 +81,22 @@ export const OPERATION_METHODS: Record<string, string[]> = {
 	'playlist.clear': ['Playlist.Clear', 'Playlist.GetProperties'],
 };
 
+/** Methods a built-in operation can call besides the ones it needs (Press Button presses any of these). */
+const ALSO_USED: Record<string, string[]> = {
+	remote: [
+		'Input.Back',
+		'Input.ContextMenu',
+		'Input.Down',
+		'Input.Home',
+		'Input.Info',
+		'Input.Left',
+		'Input.Right',
+		'Input.Select',
+		'Input.ShowOSD',
+		'Input.Up',
+	],
+};
+
 /** Where a discovered method belongs. Methods that fit no resource stay under Advanced. */
 const AREAS: Record<string, (method: string) => boolean> = {
 	player: (m) => m.startsWith('Player.'),
@@ -120,11 +136,36 @@ export function humanise(method: string): string {
 
 /** Methods the built-in operations of a resource already use; they are not offered again. */
 function coveredMethods(resource: string): Set<string> {
-	return new Set(
-		Object.entries(OPERATION_METHODS)
+	return new Set([
+		...Object.entries(OPERATION_METHODS)
 			.filter(([key]) => key.startsWith(`${resource}.`))
 			.flatMap(([, methods]) => methods),
-	);
+		...(ALSO_USED[resource] ?? []),
+	]);
+}
+
+const NAMESPACES: Record<string, string> = {
+	VideoLibrary: 'Video Library',
+	AudioLibrary: 'Music Library',
+	GUI: 'Screen',
+	Input: 'Remote',
+	Application: 'Kodi',
+	XBMC: 'Kodi',
+	JSONRPC: 'JSON-RPC',
+};
+
+/** Readable names for discovered methods; where two would read the same, the area is added. */
+export function discoveredNames(methods: string[]): Map<string, string> {
+	const names = new Map(methods.map((method) => [method, humanise(method)]));
+	const counts = new Map<string, number>();
+	for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+	for (const [method, name] of names) {
+		if ((counts.get(name) ?? 0) > 1) {
+			const namespace = method.split('.')[0];
+			names.set(method, `${name} (${NAMESPACES[namespace] ?? namespace})`);
+		}
+	}
+	return names;
 }
 
 export interface Availability {
@@ -161,11 +202,14 @@ export function operationOptions(
 	const area = AREAS[resource];
 	if (!area) return offered;
 	const covered = coveredMethods(resource);
-	const extras = [...methods]
+	const found = [...methods]
 		.filter((method) => area(method) && !covered.has(method))
-		.sort((a, b) => a.localeCompare(b))
+		.sort((a, b) => a.localeCompare(b));
+	const names = discoveredNames(found);
+	const extras = found
+		.sort((a, b) => (names.get(a) as string).localeCompare(names.get(b) as string))
 		.map((method) => ({
-			name: `${humanise(method)} (Kodi Method)`,
+			name: `${names.get(method)} (Kodi Method)`,
 			value: `${METHOD_PREFIX}${method}`,
 			description: introspection.methods[method].description ?? method,
 		}));
