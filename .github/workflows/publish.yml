@@ -95,6 +95,3 @@ jobs:
       - name: Lint, build and publish with provenance
         # n8n-node release: in GitHub Actions it runs lint and build, then npm publish with provenance.
         run: npm run release
-        env:
-          # shows npm's Trusted Publishing (OIDC) steps in the log
-          NPM_CONFIG_LOGLEVEL: verbose
