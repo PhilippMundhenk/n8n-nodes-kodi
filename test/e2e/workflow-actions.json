@@ -225,6 +225,121 @@
 				},
 				"executeOnce": true,
 				"onError": "continueRegularOutput"
+			},
+			{
+				"parameters": {
+					"resource": "volume",
+					"operation": "set",
+					"volume": 25,
+					"options": {}
+				},
+				"id": "v5-friendly-volume",
+				"name": "Friendly volume",
+				"type": "n8n-nodes-kodi.kodi",
+				"typeVersion": 5,
+				"position": [1400, 200],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				},
+				"executeOnce": true
+			},
+			{
+				"parameters": {
+					"resource": "movie",
+					"operation": "getAll",
+					"returnAll": true,
+					"filters": {
+						"watched": "unwatched"
+					},
+					"options": {
+						"fields": ["title", "year"]
+					}
+				},
+				"id": "v5-friendly-unwatched-movies",
+				"name": "Friendly unwatched movies",
+				"type": "n8n-nodes-kodi.kodi",
+				"typeVersion": 5,
+				"position": [1600, 200],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				},
+				"executeOnce": true
+			},
+			{
+				"parameters": {
+					"resource": "player",
+					"operation": "play",
+					"itemType": "movie",
+					"movieId": {
+						"__rl": true,
+						"mode": "list",
+						"value": "3"
+					},
+					"options": {
+						"resume": false
+					}
+				},
+				"id": "v5-friendly-play",
+				"name": "Friendly play",
+				"type": "n8n-nodes-kodi.kodi",
+				"typeVersion": 5,
+				"position": [1800, 200],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				},
+				"executeOnce": true
+			},
+			{
+				"parameters": {
+					"resource": "player",
+					"operation": "getStatus",
+					"options": {}
+				},
+				"id": "v5-friendly-status",
+				"name": "Friendly status",
+				"type": "n8n-nodes-kodi.kodi",
+				"typeVersion": 5,
+				"position": [2000, 200],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				},
+				"executeOnce": true
+			},
+			{
+				"parameters": {
+					"resource": "notification",
+					"operation": "show",
+					"title": "Now playing",
+					"message": "={{ $json.title }}",
+					"options": {
+						"icon": "info",
+						"displaySeconds": 3
+					}
+				},
+				"id": "v5-friendly-notification",
+				"name": "Friendly notification",
+				"type": "n8n-nodes-kodi.kodi",
+				"typeVersion": 5,
+				"position": [2200, 200],
+				"credentials": {
+					"kodiApi": {
+						"id": "kodiE2eCredential",
+						"name": "Kodi simulator"
+					}
+				},
+				"executeOnce": true
 			}
 		],
 		"connections": {
@@ -288,6 +403,61 @@
 					[
 						{
 							"node": "Wrong parameters",
+							"type": "main",
+							"index": 0
+						}
+					]
+				]
+			},
+			"Wrong parameters": {
+				"main": [
+					[
+						{
+							"node": "Friendly volume",
+							"type": "main",
+							"index": 0
+						}
+					]
+				]
+			},
+			"Friendly volume": {
+				"main": [
+					[
+						{
+							"node": "Friendly unwatched movies",
+							"type": "main",
+							"index": 0
+						}
+					]
+				]
+			},
+			"Friendly unwatched movies": {
+				"main": [
+					[
+						{
+							"node": "Friendly play",
+							"type": "main",
+							"index": 0
+						}
+					]
+				]
+			},
+			"Friendly play": {
+				"main": [
+					[
+						{
+							"node": "Friendly status",
+							"type": "main",
+							"index": 0
+						}
+					]
+				]
+			},
+			"Friendly status": {
+				"main": [
+					[
+						{
+							"node": "Friendly notification",
 							"type": "main",
 							"index": 0
 						}

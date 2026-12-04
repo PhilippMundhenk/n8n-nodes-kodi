@@ -4,8 +4,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KodiApi } from '../credentials/KodiApi.credentials';
 import { Kodi } from '../nodes/Kodi/Kodi.node';
 import { clearIntrospectionCache } from '../nodes/Kodi/KodiService';
-import { createKodiSimulator, type KodiSimulator } from './simulator/kodi-sim.mjs';
+import { createKodiSimulator, METHODS, type KodiSimulator } from './simulator/kodi-sim.mjs';
 import { executeContext, loadOptionsContext, type ExecuteSetup, type Params } from './helpers';
+
+const METHOD_NAMES = Object.keys(METHODS).sort((a, b) => a.localeCompare(b));
+const CATEGORIES = [...new Set(METHOD_NAMES.map((name) => name.split('.')[0]))];
+const inCategory = (category: string) =>
+	METHOD_NAMES.filter((name) => name.startsWith(`${category}.`));
 
 const USER = 'kodi';
 const PASSWORD = 'sim-secret';
@@ -192,7 +197,7 @@ describe('results', () => {
 		]);
 		expect(
 			(await run(execute('VideoLibrary.GetEpisodes'))).map((item) => item.json.episodeid),
-		).toEqual([11, 12]);
+		).toEqual([11, 12, 21, 22]);
 	});
 
 	it('gives no items for an empty list', async () => {
@@ -288,14 +293,8 @@ describe('discover', () => {
 			notifications: Array<{ name: string }>;
 		};
 		expect(json.discovered).toBe(true);
-		expect(json.totalMethods).toBe(12);
-		expect(json.categories.map((category) => category.name)).toEqual([
-			'Application',
-			'GUI',
-			'JSONRPC',
-			'Player',
-			'VideoLibrary',
-		]);
+		expect(json.totalMethods).toBe(METHOD_NAMES.length);
+		expect(json.categories.map((category) => category.name)).toEqual(CATEGORIES);
 		expect(json.notifications.map((notification) => notification.name)).toContain('Player.OnPlay');
 	});
 
@@ -336,15 +335,10 @@ describe('editor dropdowns', () => {
 		const options = await node.methods.loadOptions.getMethodCategories.call(
 			loadOptionsContext(credentials),
 		);
-		expect(options.map((option) => option.name)).toEqual([
-			'All',
-			'Application',
-			'GUI',
-			'JSONRPC',
-			'Player',
-			'VideoLibrary',
-		]);
-		expect(options[1].description).toBe('2 methods available');
+		expect(options.map((option) => option.name)).toEqual(['All', ...CATEGORIES]);
+		expect(options.find((option) => option.name === 'Application')?.description).toBe(
+			`${inCategory('Application').length} methods available`,
+		);
 	});
 
 	it('still offers "All" when Kodi cannot be reached', async () => {
@@ -356,20 +350,16 @@ describe('editor dropdowns', () => {
 		const ofPlayer = await node.methods.loadOptions.getMethods.call(
 			loadOptionsContext(credentials, { methodCategory: 'Player' }),
 		);
-		expect(ofPlayer.map((option) => option.value)).toEqual([
-			'Player.GetActivePlayers',
-			'Player.Open',
-			'Player.PlayPause',
-		]);
+		expect(ofPlayer.map((option) => option.value)).toEqual(inCategory('Player'));
 		expect(ofPlayer[0].description).toBe('Returns all active players');
 		expect(
 			await node.methods.loadOptions.getMethods.call(
 				loadOptionsContext(credentials, { methodCategory: 'All' }),
 			),
-		).toHaveLength(12);
+		).toHaveLength(METHOD_NAMES.length);
 		expect(
 			await node.methods.loadOptions.getMethods.call(loadOptionsContext(credentials, {})),
-		).toHaveLength(12);
+		).toHaveLength(METHOD_NAMES.length);
 		expect(
 			await node.methods.loadOptions.getMethods.call(
 				loadOptionsContext(credentials, { methodCategory: 'Nope' }),
@@ -397,6 +387,8 @@ describe('editor dropdowns', () => {
 		expect(other.fields.map((field) => field.displayName)).toEqual([
 			'properties (list)',
 			'limits (JSON)',
+			'sort (JSON)',
+			'filter (JSON)',
 		]);
 
 		const toggle = await node.methods.resourceMapping.getMethodParameters.call(
