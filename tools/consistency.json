@@ -1,0 +1,35 @@
+{
+  "_doc": "Consistency rules for tools/consistency_check.py (master copy: ~/.claude/skills/release). Run: python3 tools/consistency_check.py --config tools/consistency.json",
+  "checks": [
+    {
+      "name": "operations-in-readme", "type": "listed", "severity": "error",
+      "source": ["nodes/Kodi/actions/descriptions.ts"],
+      "pattern": "op\\(\\s*'([^']+)',",
+      "targets": [{"file": "README.md"}]
+    },
+    {
+      "name": "modules-in-design-doc", "type": "mentioned", "severity": "error",
+      "files": ["nodes/**/*.ts", "credentials/*.ts"],
+      "docs": ["docs/DESIGN.md"]
+    },
+    {
+      "name": "retired-terms", "type": "retired", "severity": "error",
+      "scope": ["*.md", "**/*.md", "**/*.ts", "**/*.yml", "package.json"],
+      "allow_in": ["CHANGELOG.md", "tools/consistency.json", "node_modules/*"],
+      "terms": [
+        {"term": "node-fetch", "hint": "requests go through n8n's HTTP helper"},
+        {"term": "gulp", "hint": "the build is n8n-node build"},
+        {"regex": "\\.eslintrc", "term": ".eslintrc", "hint": "eslint.config.mjs from @n8n/node-cli"}
+      ]
+    },
+    {
+      "name": "closed-issue-references", "type": "closed_issues", "severity": "error",
+      "docs": ["README.md", "docs/*.md"],
+      "ignore": ["CHANGELOG.md"]
+    },
+    {
+      "name": "changelog", "type": "changelog", "severity": "error",
+      "file": "CHANGELOG.md"
+    }
+  ]
+}

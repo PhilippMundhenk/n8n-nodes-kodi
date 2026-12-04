@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Added
 
 - **Ready-made operations for everyday tasks** (#13), node version 5: choose a resource and an operation

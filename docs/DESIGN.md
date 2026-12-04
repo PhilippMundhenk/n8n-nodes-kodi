@@ -24,6 +24,25 @@ parameter fields read from Kodi. A method belongs to an area by its name (`AREAS
 textures) are reached through Advanced. Methods that built-in operations of a resource already use are
 not offered again there.
 
+## Modules
+
+| File | Role |
+|---|---|
+| `credentials/KodiApi.credentials.ts` | Kodi credential: host, port, HTTPS, login, discovery settings, connection test |
+| `nodes/Kodi/Kodi.node.ts` | The Kodi node: description of versions 3 to 5, dropdowns, execution |
+| `nodes/Kodi/KodiService.ts` | JSON-RPC client: requests, retry on dropped connections, discovery with cache, built-in basic set |
+| `nodes/Kodi/transport.ts` | HTTP through n8n's request helper with the credential's authentication |
+| `nodes/Kodi/schema.ts` | Reading Kodi's parameter schemas, converting field values, turning answers into items |
+| `nodes/Kodi/actions/descriptions.ts` | Resources, operations and their fields (node version 5) |
+| `nodes/Kodi/actions/operations.ts` | What each built-in operation does, and run-time adaptation |
+| `nodes/Kodi/actions/discovery.ts` | Which operations a Kodi offers, discovered methods, availability report |
+| `nodes/Kodi/actions/lookups.ts` | Searchable lists and dropdowns: library items, fields, genres, screens, actions |
+| `nodes/KodiTrigger/KodiTrigger.node.ts` | The Kodi Trigger: WebSocket connection with reconnect |
+| `nodes/KodiTrigger/notifications.ts` | Reading and filtering Kodi notifications |
+
+Tests are in `test/`, the Kodi simulator in `test/simulator`. `tools/consistency_check.py` checks
+before each release that the docs match the code (`tools/consistency.json`).
+
 ## Assumptions
 
 1. **Kodi 18 to 21 are the versions in use** (JSON-RPC API 10 to 13). The built-in operations use only
