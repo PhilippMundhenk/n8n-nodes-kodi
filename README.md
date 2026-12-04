@@ -269,6 +269,8 @@ npm run sim              # the simulator alone: JSON-RPC on :8080, notifications
 N8N_BIN=/path/to/n8n npm run test:e2e   # runs workflows in a real n8n against the simulator
 ```
 
+Design decisions and the assumptions behind them are in [docs/DESIGN.md](docs/DESIGN.md).
+
 `npm run dev` starts n8n with the nodes loaded and rebuilds on change. The simulator
 (`test/simulator`) is written from the public API documentation; its library is made up.
 
