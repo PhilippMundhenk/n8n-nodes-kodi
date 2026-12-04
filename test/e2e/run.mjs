@@ -17,7 +17,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createKodiSimulator } from '../simulator/kodi-sim.mjs';
+import { createKodiSimulator, METHODS } from '../simulator/kodi-sim.mjs';
 
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -178,7 +178,6 @@ async function main() {
 	};
 
 	assert.deepEqual(output('Set volume'), [{ result: 42 }]);
-	assert.equal(simulator.state.volume, 42);
 	assert.deepEqual(calls('Application.SetVolume')[0].params, { volume: 42 });
 
 	assert.deepEqual(
@@ -211,11 +210,23 @@ async function main() {
 
 	const discovered = output('Discover')[0];
 	assert.equal(discovered.discovered, true);
-	assert.equal(discovered.totalMethods, 12);
+	assert.equal(discovered.totalMethods, Object.keys(METHODS).length);
 
 	// a Kodi error stops the node; "continue on fail" turns it into an item
 	const [wrong] = output('Wrong parameters');
 	assert.match(wrong.error, /Invalid params: Missing parameter, parameter "message"/);
+	// node version 5: the friendly operations
+	assert.deepEqual(output('Friendly volume'), [{ volume: 25, muted: false }]);
+	assert.deepEqual(output('Friendly unwatched movies'), [
+		{ movieid: 2, label: 'Sintel', title: 'Sintel', year: 2010 },
+	]);
+	assert.deepEqual(output('Friendly play'), [{ success: true, started: 'movie', movieid: 3 }]);
+	const [status] = output('Friendly status');
+	assert.equal(status.playing, true);
+	assert.equal(status.title, 'Tears of Steel');
+	assert.deepEqual(output('Friendly notification'), [
+		{ success: true, title: 'Now playing', message: 'Tears of Steel' },
+	]);
 	console.log('action workflow: all node outputs as expected');
 
 	step('Activate the trigger workflow and start n8n');

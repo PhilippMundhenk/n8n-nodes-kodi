@@ -6,6 +6,8 @@ import {
 	type IExecuteFunctions,
 	type ILoadOptionsFunctions,
 	type INodeExecutionData,
+	type INodeListSearchResult,
+	type INodeProperties,
 	type INodePropertyOptions,
 	type INodeType,
 	type INodeTypeDescription,
@@ -21,6 +23,62 @@ import {
 } from './KodiService';
 import { buildParams, parseParamsJson, resultToItems, type ParamField } from './schema';
 import { createKodiService, DEFAULT_TIMEOUT_MS } from './transport';
+import { v5Properties } from './actions/descriptions';
+import {
+	actionOptions,
+	fieldOptions,
+	genreOptions,
+	searchAddons,
+	searchLibrary,
+	SEARCHES,
+	windowOptions,
+} from './actions/lookups';
+import { runOperation, type OperationContext } from './actions/operations';
+
+const LEGACY = { '@version': [3, 4] };
+
+const ADVANCED_OPTIONS: INodeProperties = {
+	displayName: 'Options',
+	name: 'options',
+	type: 'collection',
+	placeholder: 'Add option',
+	default: {},
+	options: [
+		{
+			displayName: 'Force Method Discovery',
+			name: 'forceDiscovery',
+			type: 'boolean',
+			default: false,
+			description:
+				'Whether to ask Kodi for its methods again instead of using the answer remembered for a few minutes',
+		},
+		{
+			displayName: 'Include Method Info',
+			name: 'includeMethodInfo',
+			type: 'boolean',
+			default: false,
+			description: 'Whether to add the description of the method to the output',
+		},
+		{
+			displayName: 'Split Lists Into Items',
+			name: 'splitItems',
+			type: 'boolean',
+			default: true,
+			description:
+				'Whether a list answered by Kodi (movies, episodes, files, add-ons, …) becomes one item per entry instead of a single item',
+		},
+		{
+			displayName: 'Timeout (Ms)',
+			name: 'timeout',
+			type: 'number',
+			typeOptions: {
+				minValue: 1,
+			},
+			default: 30000,
+			description: 'How long to wait for the answer of Kodi, in milliseconds',
+		},
+	],
+};
 
 function toMapperField(field: ParamField): ResourceMapperField {
 	const mapped: ResourceMapperField = {
@@ -66,11 +124,12 @@ export class Kodi implements INodeType {
 		name: 'kodi',
 		icon: { light: 'file:Kodi.svg', dark: 'file:Kodi.dark.svg' },
 		group: ['transform'],
-		version: [3, 4],
-		defaultVersion: 4,
+		version: [3, 4, 5],
+		defaultVersion: 5,
 		subtitle:
-			'={{$parameter["operation"] === "execute" ? $parameter["method"] : $parameter["operation"] === "raw" ? "Raw JSON-RPC" : "Discover methods"}}',
-		description: 'Control Kodi and query its library through the JSON-RPC API',
+			'={{$parameter["resource"] && $parameter["resource"] !== "advanced" ? $parameter["operation"] + ": " + $parameter["resource"] : $parameter["operation"] === "execute" ? $parameter["method"] : $parameter["operation"] === "raw" ? "Raw JSON-RPC" : "Discover methods"}}',
+		description:
+			'Control Kodi: what is playing, play and pause, volume, notifications, your library, and any JSON-RPC method',
 		defaults: {
 			name: 'Kodi',
 		},
@@ -84,10 +143,12 @@ export class Kodi implements INodeType {
 			},
 		],
 		properties: [
+			...v5Properties,
 			{
 				displayName: 'Operation',
 				name: 'operation',
 				type: 'options',
+				displayOptions: { show: LEGACY },
 				options: [
 					{
 						name: 'Discover Methods',
@@ -228,53 +289,95 @@ export class Kodi implements INodeType {
 				description:
 					'JSON-RPC request to send to Kodi, or an array of requests (batch). "jsonrpc" and "ID" are added when missing.',
 			},
+			{ ...ADVANCED_OPTIONS, displayOptions: { show: LEGACY } },
 			{
-				displayName: 'Options',
-				name: 'options',
-				type: 'collection',
-				placeholder: 'Add option',
-				default: {},
-				options: [
-					{
-						displayName: 'Force Method Discovery',
-						name: 'forceDiscovery',
-						type: 'boolean',
-						default: false,
-						description:
-							'Whether to ask Kodi for its methods again instead of using the answer remembered for a few minutes',
-					},
-					{
-						displayName: 'Include Method Info',
-						name: 'includeMethodInfo',
-						type: 'boolean',
-						default: false,
-						description: 'Whether to add the description of the method to the output',
-					},
-					{
-						displayName: 'Split Lists Into Items',
-						name: 'splitItems',
-						type: 'boolean',
-						default: true,
-						description:
-							'Whether a list answered by Kodi (movies, episodes, files, add-ons, …) becomes one item per entry instead of a single item',
-					},
-					{
-						displayName: 'Timeout (Ms)',
-						name: 'timeout',
-						type: 'number',
-						typeOptions: {
-							minValue: 1,
-						},
-						default: 30000,
-						description: 'How long to wait for the answer of Kodi, in milliseconds',
-					},
-				],
+				...ADVANCED_OPTIONS,
+				displayOptions: { show: { '@version': [5], resource: ['advanced'] } },
 			},
 		],
 	};
 
 	methods = {
+		listSearch: {
+			async searchMovies(this: ILoadOptionsFunctions, filter?: string, token?: string) {
+				return await searchLibrary(
+					await createKodiService(this),
+					SEARCHES.searchMovies,
+					filter,
+					token,
+				);
+			},
+			async searchTvShows(this: ILoadOptionsFunctions, filter?: string, token?: string) {
+				return await searchLibrary(
+					await createKodiService(this),
+					SEARCHES.searchTvShows,
+					filter,
+					token,
+				);
+			},
+			async searchEpisodes(this: ILoadOptionsFunctions, filter?: string, token?: string) {
+				return await searchLibrary(
+					await createKodiService(this),
+					SEARCHES.searchEpisodes,
+					filter,
+					token,
+				);
+			},
+			async searchAlbums(this: ILoadOptionsFunctions, filter?: string, token?: string) {
+				return await searchLibrary(
+					await createKodiService(this),
+					SEARCHES.searchAlbums,
+					filter,
+					token,
+				);
+			},
+			async searchArtists(this: ILoadOptionsFunctions, filter?: string, token?: string) {
+				return await searchLibrary(
+					await createKodiService(this),
+					SEARCHES.searchArtists,
+					filter,
+					token,
+				);
+			},
+			async searchSongs(this: ILoadOptionsFunctions, filter?: string, token?: string) {
+				return await searchLibrary(
+					await createKodiService(this),
+					SEARCHES.searchSongs,
+					filter,
+					token,
+				);
+			},
+			async searchAddons(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+			): Promise<INodeListSearchResult> {
+				return await searchAddons(await createKodiService(this), filter);
+			},
+		},
 		loadOptions: {
+			async getFields(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const resource = this.getCurrentNodeParameter('resource') as string;
+				return await fieldOptions(await createKodiService(this), resource);
+			},
+			async getMovieGenres(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				return await genreOptions(await createKodiService(this), 'VideoLibrary.GetGenres', {
+					type: 'movie',
+				});
+			},
+			async getTvShowGenres(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				return await genreOptions(await createKodiService(this), 'VideoLibrary.GetGenres', {
+					type: 'tvshow',
+				});
+			},
+			async getMusicGenres(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				return await genreOptions(await createKodiService(this), 'AudioLibrary.GetGenres', {});
+			},
+			async getWindows(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				return await windowOptions(await createKodiService(this));
+			},
+			async getActions(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				return await actionOptions(await createKodiService(this));
+			},
 			async getMethodCategories(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const all: INodePropertyOptions = {
 					name: 'All',
@@ -330,15 +433,34 @@ export class Kodi implements INodeType {
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		const items = this.getInputData();
 		const returnData: INodeExecutionData[] = [];
-		const legacy = this.getNode().typeVersion < 4;
+		const version = this.getNode().typeVersion;
+		const legacy = version < 4;
 		let kodi: KodiService | undefined;
 
 		for (let i = 0; i < items.length; i++) {
 			try {
 				kodi ??= await createKodiService(this);
+				const resource =
+					version >= 5 ? (this.getNodeParameter('resource', i) as string) : 'advanced';
 				const operation = this.getNodeParameter('operation', i) as string;
 				const options = this.getNodeParameter('options', i, {}) as IDataObject;
 				const timeout = Number(options.timeout) || DEFAULT_TIMEOUT_MS;
+
+				if (resource !== 'advanced') {
+					const context: OperationContext = {
+						kodi,
+						node: this.getNode(),
+						itemIndex: i,
+						timeout,
+						param: <T>(name: string, fallback?: T) => this.getNodeParameter(name, i, fallback) as T,
+						locator: (name: string) =>
+							String(this.getNodeParameter(name, i, '', { extractValue: true }) ?? ''),
+					};
+					for (const json of await runOperation(context, resource, operation)) {
+						returnData.push({ json, pairedItem: { item: i } });
+					}
+					continue;
+				}
 				const split = options.splitItems !== false;
 				const force = options.forceDiscovery === true && i === 0;
 				if (force) await kodi.introspect(true);
@@ -416,7 +538,10 @@ export class Kodi implements INodeType {
 				) {
 					throw new NodeApiError(this.getNode(), error as JsonObject, { itemIndex: i });
 				}
-				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex: i });
+				throw new NodeOperationError(this.getNode(), error as Error, {
+					itemIndex: i,
+					description: (error as NodeOperationError).description ?? undefined,
+				});
 			}
 		}
 

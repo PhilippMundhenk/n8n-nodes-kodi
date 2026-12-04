@@ -73,9 +73,23 @@ export function executeContext(setup: ExecuteSetup): IExecuteFunctions {
 		getNode: () => node(setup.typeVersion ?? 4),
 		getCredentials: async () => setup.credentials,
 		continueOnFail: () => setup.continueOnFail === true,
-		getNodeParameter: (name: string, index: number, fallback?: unknown) => {
+		getNodeParameter: (
+			name: string,
+			index: number,
+			fallback?: unknown,
+			options?: { extractValue?: boolean },
+		) => {
 			const value = lookup(paramsFor(index), name);
-			return value === undefined ? fallback : value;
+			if (value === undefined) return fallback;
+			if (
+				options?.extractValue &&
+				value !== null &&
+				typeof value === 'object' &&
+				'value' in value
+			) {
+				return (value as { value: unknown }).value;
+			}
+			return value;
 		},
 		helpers: { httpRequestWithAuthentication: httpHelper(setup.credentials, setup.seen) },
 	} as unknown as IExecuteFunctions;
