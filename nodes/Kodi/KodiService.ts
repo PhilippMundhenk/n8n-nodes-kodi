@@ -127,6 +127,9 @@ interface CacheEntry {
 }
 
 const INTROSPECTION_TTL_MS = 5 * 60 * 1000;
+
+/** The Operation dropdown asks again after this long, so that "Refresh List" picks up a Kodi update. */
+export const EDITOR_DISCOVERY_MAX_AGE_MS = 30 * 1000;
 const introspectionCache = new Map<string, CacheEntry>();
 
 /** For tests. */
@@ -206,7 +209,7 @@ export class KodiService {
 	 * Cached for a few minutes per Kodi instance because the editor asks for it on every dropdown.
 	 * Falls back to a built-in list when discovery is switched off or fails.
 	 */
-	async introspect(force = false): Promise<KodiIntrospection> {
+	async introspect(force = false, maxAgeMs = INTROSPECTION_TTL_MS): Promise<KodiIntrospection> {
 		if (this.introspection && !force) return this.introspection;
 		if (this.credentials.enableDiscovery === false) {
 			this.usedFallback = true;
@@ -215,7 +218,7 @@ export class KodiService {
 		}
 		const key = this.cacheKey();
 		const cached = introspectionCache.get(key);
-		if (!force && cached && this.now() - cached.at < INTROSPECTION_TTL_MS) {
+		if (!force && cached && this.now() - cached.at < maxAgeMs) {
 			this.introspection = cached.value;
 			return cached.value;
 		}
@@ -295,7 +298,10 @@ const FILTER = p('filter', 'object');
 const LIST = [PROPERTIES, LIMITS, SORT, FILTER];
 const PLAYER = p('playerid', 'integer', true);
 
-/** Common methods of the JSON-RPC API v9 to v13, used when Kodi cannot be asked. */
+/**
+ * The basic set: methods that exist unchanged in Kodi 18 to 21 (JSON-RPC API 10 to 13), hand-written
+ * here and used when Kodi cannot be asked. Everything else is discovered from the connected Kodi.
+ */
 const FALLBACK_METHODS: Record<string, KodiMethodInfo> = {
 	'Addons.ExecuteAddon': {
 		description: 'Executes the given addon with the given parameters (if possible)',
@@ -447,6 +453,103 @@ const FALLBACK_METHODS: Record<string, KodiMethodInfo> = {
 		description: 'Scans the video sources for new library items',
 		params: [p('directory', 'string'), p('showdialogs', 'boolean')],
 	},
+	// added with the built-in operations of node version 5 (all present in Kodi 18 to 21)
+	'Addons.SetAddonEnabled': {
+		description: 'Enables/Disables a specific addon',
+		params: [p('addonid', 'string', true), p('enabled', 'any', true)],
+	},
+	'AudioLibrary.GetGenres': {
+		description: 'Retrieve all genres',
+		params: [PROPERTIES, LIMITS, SORT],
+	},
+	'AudioLibrary.GetRecentlyAddedAlbums': {
+		description: 'Retrieve recently added albums',
+		params: [PROPERTIES, LIMITS, SORT],
+	},
+	'AudioLibrary.GetRecentlyAddedSongs': {
+		description: 'Retrieve recently added songs',
+		params: [p('albumlimit', 'integer'), PROPERTIES, LIMITS, SORT],
+	},
+	'AudioLibrary.GetSongDetails': {
+		description: 'Retrieve details about a specific song',
+		params: [p('songid', 'integer', true), PROPERTIES],
+	},
+	'GUI.SetFullscreen': {
+		description: 'Toggle fullscreen/GUI',
+		params: [p('fullscreen', 'any', true)],
+	},
+	'Input.Back': { description: 'Goes back in GUI' },
+	'Input.ContextMenu': { description: 'Shows the context menu' },
+	'Input.Down': { description: 'Navigate down in GUI' },
+	'Input.Home': { description: 'Goes to home window in GUI' },
+	'Input.Info': { description: 'Shows the information dialog' },
+	'Input.Left': { description: 'Navigate left in GUI' },
+	'Input.Right': { description: 'Navigate right in GUI' },
+	'Input.Select': { description: 'Select current item in GUI' },
+	'Input.SendText': {
+		description: 'Send a generic (unicode) text',
+		params: [p('text', 'string', true), p('done', 'boolean')],
+	},
+	'Input.ShowOSD': { description: 'Show the on-screen display for the current player' },
+	'Input.Up': { description: 'Navigate up in GUI' },
+	'Player.GoTo': {
+		description: 'Go to previous/next/specific item in the playlist',
+		params: [PLAYER, p('to', 'any', true)],
+	},
+	'Player.SetRepeat': {
+		description: 'Set the repeat mode of the player',
+		params: [PLAYER, p('repeat', 'string', true)],
+	},
+	'Player.SetShuffle': {
+		description: 'Shuffle/Unshuffle items in the player',
+		params: [PLAYER, p('shuffle', 'any', true)],
+	},
+	'Player.SetSubtitle': {
+		description: 'Set the subtitle displayed by the player',
+		params: [PLAYER, p('subtitle', 'any', true), p('enable', 'boolean')],
+	},
+	'Playlist.GetProperties': {
+		description: 'Retrieves the values of the given properties',
+		params: [p('playlistid', 'integer', true), p('properties', 'array', true)],
+	},
+	'VideoLibrary.GetEpisodeDetails': {
+		description: 'Retrieve details about a specific tv show episode',
+		params: [p('episodeid', 'integer', true), PROPERTIES],
+	},
+	'VideoLibrary.GetGenres': {
+		description: 'Retrieve all genres',
+		params: [p('type', 'string', true), PROPERTIES, LIMITS, SORT],
+	},
+	'VideoLibrary.GetRecentlyAddedEpisodes': {
+		description: 'Retrieve all recently added tv episodes',
+		params: [PROPERTIES, LIMITS, SORT],
+	},
+	'VideoLibrary.GetRecentlyAddedMovies': {
+		description: 'Retrieve all recently added movies',
+		params: [PROPERTIES, LIMITS, SORT],
+	},
+	'VideoLibrary.SetEpisodeDetails': {
+		description: 'Update the given episode with the given details',
+		params: [
+			p('episodeid', 'integer', true),
+			p('playcount', 'integer'),
+			p('lastplayed', 'string'),
+			p('resume', 'object'),
+		],
+	},
+	'VideoLibrary.SetMovieDetails': {
+		description: 'Update the given movie with the given details',
+		params: [
+			p('movieid', 'integer', true),
+			p('playcount', 'integer'),
+			p('lastplayed', 'string'),
+			p('resume', 'object'),
+		],
+	},
+	'XBMC.GetInfoLabels': {
+		description: 'Retrieve info labels about Kodi and the system',
+		params: [p('labels', 'array', true)],
+	},
 };
 
 const FALLBACK_NOTIFICATIONS = [
@@ -491,7 +594,12 @@ const FALLBACK_NOTIFICATIONS = [
 
 export function fallbackIntrospection(): KodiIntrospection {
 	return {
-		methods: FALLBACK_METHODS,
+		// sorted, so that lists built from it are in a stable order
+		methods: Object.fromEntries(
+			Object.keys(FALLBACK_METHODS)
+				.sort((a, b) => a.localeCompare(b))
+				.map((name) => [name, FALLBACK_METHODS[name]]),
+		),
 		notifications: Object.fromEntries(FALLBACK_NOTIFICATIONS.map((name) => [name, {}])),
 		types: {},
 	};

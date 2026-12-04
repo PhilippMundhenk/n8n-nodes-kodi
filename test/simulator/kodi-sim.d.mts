@@ -3,6 +3,8 @@ export interface SimulatorOptions {
 	password?: string;
 	staleKeepAlive?: boolean;
 	noIntrospect?: boolean;
+	without?: string[];
+	withoutParams?: Record<string, string[]>;
 }
 export interface SimulatorItem {
 	type: string;

@@ -12,6 +12,7 @@ const simulator = createKodiSimulator({
 	username: option('user'),
 	password: option('password'),
 	staleKeepAlive: args.includes('--stale-keepalive'),
+	without: option('without', '').split(',').filter(Boolean),
 });
 const info = await simulator.start({
 	httpPort: Number(option('http', 8080)),
