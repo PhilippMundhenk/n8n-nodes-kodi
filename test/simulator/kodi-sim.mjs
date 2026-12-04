@@ -929,7 +929,7 @@ function valueMatches(value, schema) {
 // ---- list handling: filters, sorting, limits, fields
 
 const text = (value) => (Array.isArray(value) ? value.join(' / ') : String(value ?? ''));
-const FIELD_ALIASES = { album: ['title', 'album'], tvshow: ['showtitle'], artist: ['artist'] };
+const FIELD_ALIASES = { album: ['album', 'title'], tvshow: ['showtitle'], artist: ['artist'] };
 
 function ruleMatches(item, rule) {
 	if (rule.and) return rule.and.every((part) => ruleMatches(item, part));
@@ -1252,6 +1252,17 @@ export function createKodiSimulator(options = {}) {
 			case 'GUI.SetFullscreen':
 				state.fullscreen = named.fullscreen === 'toggle' ? !state.fullscreen : named.fullscreen;
 				return { result: state.fullscreen };
+			case 'Input.Back':
+			case 'Input.ContextMenu':
+			case 'Input.Down':
+			case 'Input.Home':
+			case 'Input.Info':
+			case 'Input.Left':
+			case 'Input.Right':
+			case 'Input.Select':
+			case 'Input.ShowOSD':
+			case 'Input.Up':
+				return { result: 'OK' };
 			case 'Input.SendText':
 			case 'Input.ExecuteAction':
 				state.actions.push(`${method}:${named.text ?? named.action}`);

@@ -60,9 +60,9 @@ const executeJson = (method: string, parametersJson: unknown): Params => ({
 const calls = (method: string) => simulator.state.calls.filter((call) => call.method === method);
 
 describe('description', () => {
-	it('offers node versions 3 and 4, new nodes get 4', () => {
-		expect(node.description.version).toEqual([3, 4]);
-		expect(node.description.defaultVersion).toBe(4);
+	it('offers node versions 3, 4 and 5, new nodes get 5', () => {
+		expect(node.description.version).toEqual([3, 4, 5]);
+		expect(node.description.defaultVersion).toBe(5);
 		expect(node.description.usableAsTool).toBe(true);
 	});
 
